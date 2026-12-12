@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DJI LRF 转换器 · 把任意视频装进大疆相机</title>
+<meta name="description" content="把任意视频转换成大疆相机可直接播放的 .LRF 文件。自动识别相机、首帧预览、一键写回替换。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+<style>
+  :root{
+    --bg:#0b0d12; --bg2:#12151d; --card:#161a24; --line:#232838;
+    --fg:#e8ecf4; --dim:#8b94a8; --accent:#ff9128; --accent2:#ffb45c;
+    --ok:#3ddc97; --code:#0a0c10;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg); color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.75; -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent);text-decoration:none}
+  a:hover{color:var(--accent2)}
+  .wrap{max-width:920px;margin:0 auto;padding:0 24px}
+
+  /* ---- 顶栏 ---- */
+  header{
+    position:sticky;top:0;z-index:50;
+    background:rgba(11,13,18,.82);backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+  }
+  .nav{display:flex;align-items:center;gap:22px;height:58px}
+  .brand{font-weight:700;font-size:15px;display:flex;align-items:center;gap:9px}
+  .brand .dot{
+    width:9px;height:9px;border-radius:50%;
+    background:var(--accent);box-shadow:0 0 12px var(--accent);
+  }
+  .nav a{font-size:14px;color:var(--dim)}
+  .nav a:hover{color:var(--fg)}
+  .nav .spacer{flex:1}
+  .gh{
+    border:1px solid var(--line);border-radius:8px;padding:5px 13px;
+    font-size:13px;color:var(--fg)!important;
+  }
+  .gh:hover{border-color:var(--accent);color:var(--accent)!important}
+
+  /* ---- 主视觉 ---- */
+  .hero{padding:76px 0 56px;text-align:center;position:relative;overflow:hidden}
+  .hero::before{
+    content:'';position:absolute;inset:-50% 0 auto 0;height:520px;
+    background:radial-gradient(ellipse at 50% 0%,rgba(255,145,40,.13),transparent 68%);
+    pointer-events:none;
+  }
+  .hero h1{
+    font-size:clamp(30px,5.2vw,50px);line-height:1.18;font-weight:800;
+    letter-spacing:-.02em;margin-bottom:20px;
+  }
+  .hero h1 .hl{
+    background:linear-gradient(100deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .hero p.lead{font-size:17px;color:var(--dim);max-width:600px;margin:0 auto 32px}
+  .btns{display:flex;gap:13px;justify-content:center;flex-wrap:wrap}
+  .btn{
+    display:inline-flex;align-items:center;gap:9px;
+    padding:13px 27px;border-radius:11px;font-weight:600;font-size:15px;
+    transition:transform .16s,box-shadow .16s;
+  }
+  .btn:active{transform:scale(.975)}
+  .btn-primary{
+    background:linear-gradient(100deg,var(--accent),#ff7a00);color:#14171f;
+    box-shadow:0 5px 22px rgba(255,145,40,.3);
+  }
+  .btn-primary:hover{box-shadow:0 7px 28px rgba(255,145,40,.45);color:#14171f}
+  .btn-ghost{border:1px solid var(--line);color:var(--fg)}
+  .btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+  .meta{margin-top:20px;font-size:13px;color:#5c6478}
+
+  /* ---- 区块 ---- */
+  section{padding:52px 0}
+  section h2{
+    font-size:26px;font-weight:700;margin-bottom:8px;letter-spacing:-.01em;
+  }
+  section h2 .num{
+    color:var(--accent);font-size:15px;font-weight:700;
+    vertical-align:middle;margin-right:9px;opacity:.85;
+  }
+  section .sub{color:var(--dim);margin-bottom:28px;font-size:15px}
+
+  /* ---- 卡片 ---- */
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(238px,1fr));gap:15px}
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:13px;
+    padding:22px;transition:border-color .18s,transform .18s;
+  }
+  .card:hover{border-color:#39415a;transform:translateY(-2px)}
+  .card .ico{font-size:23px;margin-bottom:11px}
+  .card h3{font-size:15px;font-weight:650;margin-bottom:7px}
+  .card p{font-size:13.5px;color:var(--dim);line-height:1.65}
+
+  /* ---- 对比表 ---- */
+  .pair{
+    background:var(--card);border:1px solid var(--line);border-radius:13px;
+    overflow:hidden;margin-bottom:22px;
+  }
+  .pair table{width:100%;border-collapse:collapse;font-size:14px}
+  .pair th,.pair td{padding:13px 18px;text-align:left;border-bottom:1px solid var(--line)}
+  .pair th{background:#1a1f2b;font-weight:600;font-size:13px;color:var(--dim)}
+  .pair tr:last-child td{border-bottom:none}
+  .pair code{font-size:12.5px}
+
+  /* ---- 步骤 ---- */
+  .steps{counter-reset:s}
+  .step{
+    position:relative;padding-left:52px;padding-bottom:30px;
+    border-left:2px solid var(--line);margin-left:15px;
+  }
+  .step:last-child{border-left-color:transparent;padding-bottom:0}
+  .step::before{
+    counter-increment:s;content:counter(s);
+    position:absolute;left:-16px;top:-2px;
+    width:31px;height:31px;border-radius:50%;
+    background:var(--bg2);border:2px solid var(--accent);
+    color:var(--accent);font-size:14px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .step h3{font-size:16px;font-weight:650;margin-bottom:9px}
+  .step p{color:var(--dim);font-size:14.5px;margin-bottom:11px}
+
+  /* ---- 代码 ---- */
+  pre{
+    background:var(--code);border:1px solid var(--line);border-radius:10px;
+    padding:16px 18px;overflow-x:auto;font-size:13px;line-height:1.65;
+    margin:13px 0;
+  }
+  code{
+    font-family:"SF Mono",Consolas,"Cascadia Code",monospace;
+    font-size:.9em;
+  }
+  :not(pre)>code{
+    background:#1c2130;padding:2px 6px;border-radius:5px;
+    color:#ffc78a;font-size:.88em;
+  }
+  .tree{color:#9aa4b8}
+  .tree .c{color:#5c6478}
+  .tree .k{color:var(--accent)}
+
+  /* ---- 提示框 ---- */
+  .note{
+    background:#161a24;border-left:3px solid var(--accent);
+    border-radius:0 9px 9px 0;padding:15px 19px;margin:18px 0;font-size:14px;
+  }
+  .note strong{color:var(--accent2)}
+  .note.warn{border-left-color:#ff5c5c}
+  .note.warn strong{color:#ff8a8a}
+
+  /* ---- 表格 ---- */
+  table.plain{width:100%;border-collapse:collapse;font-size:14px;margin:14px 0}
+  table.plain th,table.plain td{
+    padding:10px 14px;text-align:left;border-bottom:1px solid var(--line);
+  }
+  table.plain th{color:var(--dim);font-size:13px;font-weight:600}
+  table.plain tr:last-child td{border-bottom:none}
+
+  /* ---- FAQ ---- */
+  details{
+    background:var(--card);border:1px solid var(--line);border-radius:11px;
+    padding:15px 19px;margin-bottom:10px;
+  }
+  details[open]{border-color:#39415a}
+  summary{
+    cursor:pointer;font-weight:600;font-size:14.5px;
+    list-style:none;display:flex;justify-content:space-between;align-items:center;
+  }
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:'+';color:var(--accent);font-size:19px;font-weight:400}
+  details[open] summary::after{content:'−'}
+  details p{margin-top:12px;color:var(--dim);font-size:14px}
+
+  /* ---- 其他项目 ---- */
+  .repos{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:11px}
+  .repo{
+    background:var(--card);border:1px solid var(--line);border-radius:10px;
+    padding:14px 16px;transition:border-color .16s,transform .16s;
+  }
+  .repo:hover{border-color:var(--accent);transform:translateY(-2px)}
+  .repo .n{font-size:14px;font-weight:600;color:var(--fg);margin-bottom:4px}
+  .repo .d{font-size:12px;color:var(--dim);line-height:1.5}
+
+  /* ---- 页脚 ---- */
+  footer{
+    border-top:1px solid var(--line);padding:34px 0 46px;
+    text-align:center;color:#5c6478;font-size:13px;
+  }
+  footer a{color:var(--dim)}
+  footer a:hover{color:var(--accent)}
+
+  @media(max-width:640px){
+    .nav a:not(.gh){display:none}
+    .hero{padding:52px 0 40px}
+    section{padding:38px 0}
+    .step{padding-left:44px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <div class="brand"><span class="dot"></span>DJI LRF 转换器</div>
+    <a href="#features">功能</a>
+    <a href="#how">怎么用</a>
+    <a href="#tech">原理</a>
+    <a href="#faq">FAQ</a>
+    <span class="spacer"></span>
+    <a class="gh" href="https://github.com/Yamgchenghu/dshproject/tree/DjiLrf" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</header>
+
+<div class="hero wrap">
+  <h1>把任意视频<br><span class="hl">装进大疆相机</span></h1>
+  <p class="lead">
+    大疆相册播放的其实是低码率的 <code>.LRF</code> 代理文件。
+    这个工具把它换成你想要的任何内容 —— 插上相机，一键替换。
+  </p>
+  <div class="btns">
+    <a class="btn btn-primary" href="https://github.com/Yamgchenghu/dshproject/releases/latest">
+      ⬇ 下载最新版
+    </a>
+    <a class="btn btn-ghost" href="https://github.com/Yamgchenghu/dshproject/tree/DjiLrf">
+      查看源码
+    </a>
+  </div>
+  <div class="meta">Windows x64 · 免安装 · 单文件 exe · MIT 开源</div>
+</div>
+
+<section id="features" class="wrap">
+  <h2><span class="num">01</span>功能</h2>
+  <p class="sub">从插上相机到能在机器上播放，全程不用碰命令行。</p>
+  <div class="grid">
+    <div class="card">
+      <div class="ico">🔍</div>
+      <h3>自动检测相机</h3>
+      <p>每 2 秒扫描磁盘，发现大疆设备自动列出 DCIM 里的所有视频，含首帧缩略图、时长、分辨率。</p>
+    </div>
+    <div class="card">
+      <div class="ico">⚡</div>
+      <h3>一键转换</h3>
+      <p>转码 → 封装 LRF → 生成黑底占位 MP4，三步全自动。20 分钟片子约 15 分钟。</p>
+    </div>
+    <div class="card">
+      <div class="ico">💾</div>
+      <h3>直接写回</h3>
+      <p>转换完直接替换相机里的文件，原文件自动备份到本地。失败可回滚。</p>
+    </div>
+    <div class="card">
+      <div class="ico">🏷️</div>
+      <h3>角落标签</h3>
+      <p>可在前几秒左上角叠加文字（黑底白字），用来标集号、片名。支持自定义字体字号。</p>
+    </div>
+    <div class="card">
+      <div class="ico">🎛️</div>
+      <h3>参数可调</h3>
+      <p>分辨率、帧率、码率、起始截取位置都能改。默认 712×400 / 60fps / 1.2Mbps。</p>
+    </div>
+    <div class="card">
+      <div class="ico">📦</div>
+      <h3>开箱即用</h3>
+      <p>单文件 exe 内嵌 .NET 运行时，不用装任何依赖。ffmpeg 随包附带。</p>
+    </div>
+  </div>
+</section>
+
+<section id="how" class="wrap">
+  <h2><span class="num">02</span>怎么用</h2>
+  <p class="sub">四步，大约五分钟。</p>
+  <div class="steps">
+    <div class="step">
+      <h3>下载解压</h3>
+      <p>从 <a href="https://github.com/Yamgchenghu/dshproject/releases/latest">Releases</a> 下 zip，解压到任意目录，双击 <code>DjiLrf.exe</code>。</p>
+      <pre><span class="tree">DjiLrf/
+├── <span class="k">DjiLrf.exe</span>          <span class="c">← 双击运行</span>
+├── ffmpeg/
+│   ├── ffmpeg.exe
+│   └── ffprobe.exe
+└── templates/
+    └── template_24fps.lrf</span></pre>
+    </div>
+    <div class="step">
+      <h3>准备一个模板</h3>
+      <p>
+        模板必须是<strong>你自己相机录出来的</strong> <code>.LRF</code>。随便录几秒，
+        把 <code>DJI_xxxx.LRF</code> 拷进 <code>templates/</code>，界面上选中它。
+      </p>
+      <div class="note">
+        <strong>为什么必须用自己的？</strong>
+        不同机型/固件的 <code>moov</code> 结构（尤其 <code>djmd</code> 元数据轨的格式）不通用，
+        用错模板相机会拒绝播放。仓库里附带的只是示例。
+      </div>
+    </div>
+    <div class="step">
+      <h3>转换</h3>
+      <p>
+        左边选中相机 → 列表出现里面的视频 → 右边选源文件 →
+        填标签（可选）→ 点「开始转换」。
+      </p>
+    </div>
+    <div class="step">
+      <h3>写回相机</h3>
+      <p>转完点「替换设备视频」，确认后直接覆盖。原文件会备份到 <code>%LOCALAPPDATA%\DjiLrf\backup\</code>。</p>
+      <p>拔线，在相机相册里就能播了。</p>
+    </div>
+  </div>
+</section>
+
+<section id="tech" class="wrap">
+  <h2><span class="num">03</span>原理</h2>
+  <p class="sub">如果你也想自己实现，这几个坑是必须踩对的。</p>
+
+  <div class="pair">
+    <table>
+      <thead><tr><th>文件</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td><code>DJI_xxxx.MP4</code></td><td>原片，高清大体积</td></tr>
+        <tr><td><code>DJI_xxxx.LRF</code></td><td>低码率代理 —— <strong>相机相册播放的其实是它</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p style="color:var(--dim);font-size:14.5px;margin-bottom:16px">
+    <code>.LRF</code> 本质是普通 MP4 容器，但里面嵌了大疆私有的元数据轨（<code>djmd</code> 逐帧姿态）、
+    时间码轨（<code>tmcd</code>）和一段私有 <code>udta</code>。相机只认这种结构。
+  </p>
+  <p style="color:var(--dim);font-size:14.5px;margin-bottom:26px">
+    本工具的做法：<strong>拿相机自己录的 LRF 当模板，克隆它的 <code>moov</code>，只替换视频和音频轨的样本表。</strong>
+  </p>
+
+  <h3 style="font-size:17px;margin:26px 0 6px">① 每轨必须「1 样本 = 1 chunk」</h3>
+  <p style="color:var(--dim);font-size:14.5px">
+    <code>stsc</code> 只能有一条 <code>(first_chunk=1, samples_per_chunk=1, sample_desc_index=1)</code>。
+    ffmpeg 默认几十帧塞一个 chunk，这样封出来的 LRF 能播，但<strong style="color:#ff8a8a">进度条拖不动</strong> —— 它建立不了逐帧 seek 索引。
+  </p>
+
+  <h3 style="font-size:17px;margin:26px 0 6px">② <code>mdhd</code> 在 <code>mdia</code> 里</h3>
+  <p style="color:var(--dim);font-size:14.5px">
+    不在 <code>trak</code> 直属，要定位 <code>trak/mdia/mdhd</code>。
+  </p>
+  <table class="plain">
+    <thead><tr><th>版本</th><th>timescale</th><th>duration</th></tr></thead>
+    <tbody>
+      <tr><td>v0</td><td><code>@20</code></td><td><code>@24</code></td></tr>
+      <tr><td>v1</td><td><code>@28</code></td><td><code>@32</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3 style="font-size:17px;margin:26px 0 6px">③ 视频 timescale 不是 30000</h3>
+  <p style="color:var(--dim);font-size:14.5px">
+    ffmpeg 编出来的 MP4，视频轨 <code>mdhd</code> 常常是 <strong>15360</strong>。要换算：
+  </p>
+  <pre><span class="c"># 逐帧累加换算, 避免舍入误差堆积</span>
+new_dts[i] = round(acc_src * movie_ts / enc_v_ts) - acc_dst</pre>
+
+  <h3 style="font-size:17px;margin:26px 0 6px">④ <code>tkhd</code> 显示矩阵要重置</h3>
+  <p style="color:var(--dim);font-size:14.5px">
+    模板 <code>tkhd</code> 可能带 180° 旋转（竖拍机位录的），直接克隆会让画面<strong style="color:#ff8a8a">上下颠倒</strong>。
+    必须强制写回单位矩阵：
+  </p>
+  <pre><span class="c"># 矩阵偏移: v0 @36, v1 @48</span>
+[0x10000, 0, 0,  0, 0x10000, 0,  0, 0, 0x40000000]</pre>
+
+  <h3 style="font-size:17px;margin:26px 0 6px">⑤ 中文标签的转义</h3>
+  <p style="color:var(--dim);font-size:14.5px">
+    <code>drawtext</code> 的 <code>fontfile</code> 里<strong>盘符冒号必须转义</strong>：
+  </p>
+  <pre><span class="c">✓ 正确</span>
+fontfile='C\:/Windows/Fonts/STSONG.TTF'
+
+<span class="c">✗ 错误 —— 报 No option name near '/Windows/...'</span>
+fontfile='C:/Windows/Fonts/STSONG.TTF'</pre>
+  <div class="note warn">
+    <strong>别用 <code>simsun.ttc</code></strong> —— 中易宋体是 1bpp 单色位图字体，
+    ffmpeg 会报 <code>Monocromatic (1bpp) fonts are not supported</code>。改用 <code>STSONG.TTF</code>（华文宋体）。
+  </div>
+  <p style="color:var(--dim);font-size:14.5px">
+    另外不要把滤镜写进 <code>-/filter:v</code> 脚本文件 —— ffmpeg 在 Windows 上按 ANSI 代码页读它，中文会变乱码。
+    直接走 <code>-vf</code> 命令行参数（UTF-16）就没问题。
+  </p>
+
+  <h3 style="font-size:17px;margin:26px 0 6px">文件结构</h3>
+  <pre><span class="tree">ftyp   <span class="c">← 从模板克隆</span>
+free
+mdat   <span class="c">← 视频/音频/元数据按 dts 交错</span>
+moov   <span class="c">← 从模板克隆，只替换各轨 stbl + 修正时长</span>
+  mvhd
+  trak vide   <span class="c">← 你的视频</span>
+  trak soun   <span class="c">← 音频 1</span>
+  trak soun   <span class="c">← 音频 2</span>
+  trak meta   <span class="c">← djmd 逐帧元数据（克隆）</span>
+  trak tmcd   <span class="c">← 时间码（克隆）</span>
+  udta        <span class="c">← DJI 私有信息（克隆）</span></span></pre>
+</section>
+
+<section id="faq" class="wrap">
+  <h2><span class="num">04</span>常见问题</h2>
+  <p class="sub">都是实际踩过的。</p>
+
+  <details>
+    <summary>进度条拖不动 / 显示 00:30/00:01</summary>
+    <p><code>stsc</code> 不是一帧一 chunk。ffmpeg 默认多帧一 chunk，相机建立不了 seek 索引。必须重建所有轨的 <code>stbl</code>，改成 1 样本 1 chunk。</p>
+  </details>
+
+  <details>
+    <summary>画面上下颠倒</summary>
+    <p>模板 <code>tkhd</code> 里带着 180° 旋转矩阵，克隆过来就翻了。封装时强制重置为单位矩阵即可。</p>
+  </details>
+
+  <details>
+    <summary>相机里看不到文件</summary>
+    <p>文件名必须符合 <code>DJI_YYYYMMDDHHMMSS_NNNN_D.MP4</code> / <code>.LRF</code>，且要放在 <code>DCIM/DJI_xxx/</code> 目录下。两个文件必须成对存在。</p>
+  </details>
+
+  <details>
+    <summary>占位 MP4 有什么用？</summary>
+    <p>大疆相册按 MP4 配对显示条目。占位 MP4 是 48×42 纯黑静音视频，只有几十 KB —— 它只负责让相机能列出这个条目，实际播放的是 LRF。</p>
+  </details>
+
+  <details>
+    <summary>转换很慢</summary>
+    <p>纯 CPU 编码，i5-1240P 上约 1.4 倍速（20 分钟片子约 15 分钟）。想快就降码率或降分辨率。</p>
+  </details>
+
+  <details>
+    <summary>构建时 MSB4019 找不到 *.props</summary>
+    <p>仓库路径里有 <code>...</code> 之类的特殊字符，MSBuild 的通配符解析会失败。换个干净路径构建就行。</p>
+  </details>
+
+  <details>
+    <summary>能用在哪些机型？</summary>
+    <p>理论上任何使用 LRF 代理机制的机型都行（Osmo Action 系列、Osmo Pocket 系列等）。但模板必须来自同机型同固件 —— 建议先用短片段试。</p>
+  </details>
+</section>
+
+<section class="wrap">
+  <h2><span class="num">05</span>dshproject 其他项目</h2>
+  <p class="sub">同一个仓库，不同分支。</p>
+  <div class="repos">
+    <a class="repo" href="https://github.com/Yamgchenghu/dshproject/tree/DjiLrf">
+      <div class="n">DJI LRF 转换器</div>
+      <div class="d">把视频转成大疆可播放的 LRF</div>
+    </a>
+    <a class="repo" href="https://github.com/Yamgchenghu/dshproject/tree/yigan">
+      <div class="n">一杆清台</div>
+      <div class="d">台球游戏 · APK / HTML5</div>
+    </a>
+    <a class="repo" href="https://github.com/Yamgchenghu/dshproject/tree/Waterline">
+      <div class="n">流水入杯</div>
+      <div class="d">水流物理解谜 · 16 关</div>
+    </a>
+    <a class="repo" href="https://github.com/Yamgchenghu/dshproject/tree/magiscapes-saveeditor">
+      <div class="n">MagiScapes 存档编辑器</div>
+      <div class="d">存档修改工具</div>
+    </a>
+    <a class="repo" href="https://github.com/Yamgchenghu/dshproject/tree/yunhai-ring">
+      <div class="n">云海指环</div>
+      <div class="d">Android 应用</div>
+    </a>
+    <a class="repo" href="https://github.com/Yamgchenghu/dshproject/tree/English-Wordgame-rainstone103">
+      <div class="n">英语单词游戏</div>
+      <div class="d">Word game</div>
+    </a>
+    <a class="repo" href="https://github.com/Yamgchenghu/dshproject/tree/tuibiji-donghai">
+      <div class="n">推笔记·东海</div>
+      <div class="d">Android 应用</div>
+    </a>
+    <a class="repo" href="https://github.com/Yamgchenghu/dshproject/tree/renew-randomcheckname">
+      <div class="n">随机点名</div>
+      <div class="d">课堂工具</div>
+    </a>
+    <a class="repo" href="https://github.com/Yamgchenghu/dshproject/tree/xiaoheiheminigames">
+      <div class="n">小黑盒小游戏</div>
+      <div class="d">小游戏合集</div>
+    </a>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p style="margin-bottom:8px">
+      <a href="https://github.com/Yamgchenghu/dshproject">dshproject</a> ·
+      <a href="https://github.com/Yamgchenghu/dshproject/releases/latest">Releases</a> ·
+      <a href="https://github.com/Yamgchenghu/dshproject/blob/DjiLrf/LICENSE">MIT License</a>
+    </p>
+    <p>© 2026 Yamgchenghu · 与大疆创新无隶属关系</p>
+  </div>
+</footer>
+
+</body>
+</html>

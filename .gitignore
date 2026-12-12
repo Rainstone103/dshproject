@@ -1,0 +1,27 @@
+# 构建产物
+bin/
+obj/
+dist/
+publish/
+*.user
+*.suo
+.vs/
+
+# ffmpeg 二进制（体积大，从官网下载后放到 src/DjiLrf.App/ffmpeg/）
+src/DjiLrf.App/ffmpeg/
+ffmpeg/
+
+# 模板（含相机私有信息，建议用自己的）
+src/DjiLrf.App/templates/*.lrf
+!src/DjiLrf.App/templates/.gitkeep
+
+# 测试产物
+test/
+*.lrf
+*.LRF
+!src/DjiLrf.App/templates/*.lrf
+
+# 系统
+Thumbs.db
+desktop.ini
+.DS_Store
