@@ -19,9 +19,10 @@ namespace DjiLrf.App
         private Converter _converter;
         private DeviceWriter _writer;
 
-        // ---- 设备监控 ----
-        private System.Windows.Forms.Timer _deviceTimer;
-        private string _lastDeviceSignature = "";
+        // ---- 设备监控（事件驱动，不轮询扫盘）----
+        private DeviceChangeWatcher _deviceWatcher;
+        private System.Windows.Forms.Timer _settleTimer;
+        private bool _deviceBusy;
         private DjiDevice _currentDevice;
         private List<DeviceVideo> _videos = new();
 
@@ -95,11 +96,12 @@ namespace DjiLrf.App
             Controls.Add(root);
 
             // ---------- 左: 设备 ----------
-            var left = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6 };
+            var left = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 7 };
             left.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
             left.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
             left.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
             left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            left.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
             left.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
             left.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
             root.Controls.Add(left, 0, 0);
@@ -118,8 +120,8 @@ namespace DjiLrf.App
             devRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
             _cmbDevices = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
             _cmbDevices.SelectedIndexChanged += async (_, _) => await OnDeviceSelectedAsync();
-            _btnRefresh = new Button { Text = "刷新", Dock = DockStyle.Fill };
-            _btnRefresh.Click += async (_, _) => await RefreshDevicesAsync(true);
+            _btnRefresh = new Button { Text = "重新检测", Dock = DockStyle.Fill };
+            _btnRefresh.Click += async (_, _) => await ManualRescanAsync();
             _btnOpenDcim = new Button { Text = "打开", Dock = DockStyle.Fill };
             _btnOpenDcim.Click += (_, _) => OpenDcim();
             devRow.Controls.Add(_cmbDevices, 0, 0);
@@ -175,6 +177,22 @@ namespace DjiLrf.App
             actRow2.Controls.Add(_btnReplace, 0, 0);
             actRow2.Controls.Add(btnBackup, 1, 0);
             left.Controls.Add(actRow2, 0, 5);
+
+            var actRow3 = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1 };
+            var btnSample = new Button
+            {
+                Text = "▶ 用内置示例试试（片头曲 10 秒）",
+                Dock = DockStyle.Fill,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(255, 248, 240),
+                ForeColor = Color.FromArgb(180, 90, 0),
+                Enabled = SampleMedia.Available
+            };
+            btnSample.Click += (_, _) => UseSample();
+            actRow3.Controls.Add(btnSample, 0, 0);
+            left.Controls.Add(actRow3, 0, 6);
+            left.RowCount = 7;
+            left.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
 
             // ---------- 右: 转换 ----------
             var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
@@ -325,48 +343,82 @@ namespace DjiLrf.App
 
         private void StartDeviceWatcher()
         {
-            _deviceTimer = new System.Windows.Forms.Timer { Interval = 2000 };
-            _deviceTimer.Tick += async (_, _) => await RefreshDevicesAsync(false);
-            _deviceTimer.Start();
-            _ = RefreshDevicesAsync(true);
+            // 事件驱动：插入/弹出即时响应，不做任何周期性扫盘
+            _deviceWatcher = new DeviceChangeWatcher();
+            _deviceWatcher.Arrived += () => ScheduleRefresh(900);
+            _deviceWatcher.Removed += () => ScheduleRefresh(300);
+
+            // 合并短时间内连续到达的多个通知（插一张卡常常触发好几条）
+            _settleTimer = new System.Windows.Forms.Timer { Interval = 900 };
+            _settleTimer.Tick += async (_, _) =>
+            {
+                _settleTimer.Stop();
+                await RefreshDevicesAsync();
+            };
+
+            // 启动时做一次，之后完全靠事件
+            _ = RefreshDevicesAsync();
         }
 
-        private async Task RefreshDevicesAsync(bool force)
+        private void ScheduleRefresh(int delayMs)
         {
-            if (_busy) return;
-            List<DjiDevice> devs;
-            try { devs = _scanner.FindDevices(); }
-            catch { return; }
+            if (IsDisposed) return;
+            if (InvokeRequired) { BeginInvoke(new Action(() => ScheduleRefresh(delayMs))); return; }
+            _settleTimer.Stop();
+            _settleTimer.Interval = Math.Max(150, delayMs);
+            _settleTimer.Start();
+        }
 
-            var sig = string.Join("|", devs.Select(d => d.DriveLetter + d.FreeBytes));
-            if (!force && sig == _lastDeviceSignature) return;
-            _lastDeviceSignature = sig;
-
-            var prev = _cmbDevices.SelectedItem as DjiDevice;
-            _cmbDevices.BeginUpdate();
-            _cmbDevices.Items.Clear();
-            foreach (var d in devs) _cmbDevices.Items.Add(d);
-            _cmbDevices.EndUpdate();
-
-            if (devs.Count == 0)
+        /// <summary>
+        /// 刷新设备列表。只在盘符集合发生变化时才访问磁盘 ——
+        /// 无变化时仅读挂载表，不产生磁盘 I/O。
+        /// </summary>
+        private async Task RefreshDevicesAsync()
+        {
+            if (_deviceBusy || _busy) return;
+            _deviceBusy = true;
+            try
             {
-                _currentDevice = null;
-                _lblDeviceInfo.Text = "未检测到大疆设备（请用数据线连接相机并解锁屏幕）";
-                _videos.Clear();
-                _lvVideos.Items.Clear();
-                return;
+                var change = _scanner.Refresh();
+                var devs = _scanner.Devices.ToList();
+
+                foreach (var r in change.Removed) Log("设备已弹出: " + r);
+                foreach (var a in change.Added) Log("发现设备: " + a);
+
+                var prev = _cmbDevices.SelectedItem as DjiDevice;
+                _cmbDevices.BeginUpdate();
+                _cmbDevices.Items.Clear();
+                foreach (var d in devs) _cmbDevices.Items.Add(d);
+                _cmbDevices.EndUpdate();
+
+                if (devs.Count == 0)
+                {
+                    _currentDevice = null;
+                    _lblDeviceInfo.Text = _scanner.RejectedCount > 0
+                        ? $"未检测到大疆设备（已排除 {_scanner.RejectedCount} 个非大疆磁盘）"
+                        : "未检测到大疆设备（请用数据线连接相机并解锁屏幕）";
+                    _videos.Clear();
+                    _lvVideos.Items.Clear();
+                    _thumbs.Images.Clear();
+                    _btnReplace.Enabled = false;
+                    return;
+                }
+
+                var pick = prev != null ? devs.FirstOrDefault(x => x.DriveLetter == prev.DriveLetter) : null;
+                _cmbDevices.SelectedItem = pick ?? devs[0];
+
+                // 只有该盘确实是新出现的才重新列文件
+                if (change.Added.Count > 0 || change.Removed.Count > 0)
+                    await OnDeviceSelectedAsync();
             }
-
-            var pick = prev != null ? devs.FirstOrDefault(x => x.DriveLetter == prev.DriveLetter) : null;
-            _cmbDevices.SelectedItem = pick ?? devs[0];
-
-            if (force)
+            catch (Exception ex)
             {
-                Log($"检测到 {devs.Count} 个设备");
-                foreach (var d in devs) Log("  " + d + (d.IsDji ? "  [大疆]" : ""));
+                Log("设备刷新失败: " + ex.Message);
             }
-
-            await OnDeviceSelectedAsync();
+            finally
+            {
+                _deviceBusy = false;
+            }
         }
 
         private async Task OnDeviceSelectedAsync()
@@ -379,10 +431,10 @@ namespace DjiLrf.App
                 $"{dev.Model}  ·  {dev.FileSystem}  ·  剩余 {dev.FreeBytes / 1073741824.0:0.0} / " +
                 $"{dev.TotalBytes / 1073741824.0:0.0} GB";
 
+            // 一次目录枚举拿到全部条目（大小/时间随目录项返回，不额外读盘）
             _videos = _scanner.ListVideos(dev);
             _lvVideos.BeginUpdate();
             _lvVideos.Items.Clear();
-            _thumbs.Images.Clear();
             foreach (var v in _videos)
             {
                 var it = new ListViewItem(new[]
@@ -400,21 +452,24 @@ namespace DjiLrf.App
 
             Log($"设备 {dev.DriveLetter} 有 {_videos.Count} 个视频");
 
-            // 异步补全信息 + 缩略图
+            // 时长与首帧按需读取（有缓存，重复插入不重读）
             foreach (var v in _videos)
             {
+                if (IsDisposed) return;
                 try
                 {
-                    await _scanner.FillInfoAsync(v);
-                    await _scanner.ExtractThumbnailAsync(v, AppPaths.ThumbDir);
+                    await _scanner.LoadInfoAsync(v);
+                    await _scanner.LoadThumbnailAsync(v, AppPaths.ThumbDir);
                 }
                 catch { }
-                var it = _lvVideos.Items.Cast<ListViewItem>().FirstOrDefault(x => ((DeviceVideo)x.Tag).BaseName == v.BaseName);
-                if (it != null)
-                {
-                    it.SubItems[1].Text = TimeSpan.FromSeconds(v.Duration).ToString(@"mm\:ss");
-                    it.SubItems[2].Text = v.Width > 0 ? $"{v.Width}×{v.Height}" : "—";
-                }
+
+                var it = _lvVideos.Items.Cast<ListViewItem>()
+                    .FirstOrDefault(x => ReferenceEquals(x.Tag, v));
+                if (it == null) continue;
+
+                it.SubItems[1].Text = TimeSpan.FromSeconds(v.Duration).ToString(@"mm\:ss");
+                it.SubItems[2].Text = v.Width > 0 ? $"{v.Width}×{v.Height}" : "—";
+
                 if (!string.IsNullOrEmpty(v.ThumbnailPath) && File.Exists(v.ThumbnailPath))
                 {
                     try
@@ -422,7 +477,7 @@ namespace DjiLrf.App
                         var key = Path.GetFileName(v.ThumbnailPath);
                         if (!_thumbs.Images.ContainsKey(key))
                             _thumbs.Images.Add(key, Image.FromFile(v.ThumbnailPath));
-                        if (it != null) it.ImageKey = key;
+                        it.ImageKey = key;
                     }
                     catch { }
                 }
@@ -442,11 +497,37 @@ namespace DjiLrf.App
             Log("已选择源: " + v.Mp4Path);
         }
 
+        /// <summary>
+        /// 装载内置示例（斗罗大陆片头曲 10 秒），并套好一套可直接跑的参数。
+        /// 目的是让用户第一次打开就能点「开始转换」看到完整流程。
+        /// </summary>
+        private void UseSample()
+        {
+            var path = SampleMedia.EnsureExtracted();
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            {
+                MessageBox.Show("示例素材释放失败。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            _txtSource.Text = path;
+            _txtLabel.Text = "示例";
+            _numStart.Value = 0;            // 示例本身就是 10 秒，不跳过
+            _numLabelSec.Value = 3;
+            _numWidth.Value = 712;
+            _numHeight.Value = 400;
+            _numFps.Value = 60;
+
+            Log("已载入内置示例: " + path);
+            Log("  《斗罗大陆》第169集 片头曲前 10 秒 · 712×400");
+            Log("  起始位置已设为 0 秒，直接点「开始转换」即可");
+        }
+
         private async Task PreviewSelectedAsync()
         {
             if (_lvVideos.SelectedItems.Count == 0) return;
             var v = (DeviceVideo)_lvVideos.SelectedItems[0].Tag;
-            var path = await _scanner.ExtractThumbnailAsync(v, AppPaths.ThumbDir, 960);
+            var path = await _scanner.ExtractFrameAsync(v, AppPaths.ThumbDir, 960);
             if (string.IsNullOrEmpty(path)) { Log("预览失败"); return; }
             using var f = new PreviewForm(path, v);
             f.ShowDialog(this);
@@ -638,9 +719,25 @@ namespace DjiLrf.App
         private static string Fmt(long bytes) =>
             bytes >= 1 << 30 ? $"{bytes / 1073741824.0:0.00}G" : $"{bytes / 1048576.0:0.0}M";
 
+        /// <summary>用户手动点「重新检测」：清掉该盘的判定标记后重新探测一次</summary>
+        private async Task ManualRescanAsync()
+        {
+            if (_busy || _deviceBusy) return;
+            Log("手动重新检测…");
+            _scanner.ForgetAll();
+            await RefreshDevicesAsync();
+        }
+
+        private void OnFormClosing_StopWatcher()
+        {
+            _settleTimer?.Stop();
+            _deviceWatcher?.Dispose();
+            _deviceWatcher = null;
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            _deviceTimer?.Stop();
+            OnFormClosing_StopWatcher();
             _cts?.Cancel();
             base.OnFormClosing(e);
         }

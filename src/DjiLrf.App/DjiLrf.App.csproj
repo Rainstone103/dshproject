@@ -35,4 +35,11 @@
     </None>
   </ItemGroup>
 
+  <!-- 内嵌示例片头曲，让用户不用准备源视频也能试 -->
+  <ItemGroup>
+    <EmbeddedResource Include="Sample\opening.mp4">
+      <LogicalName>DjiLrf.App.Sample.opening.mp4</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
 </Project>

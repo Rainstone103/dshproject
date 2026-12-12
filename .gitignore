@@ -15,6 +15,10 @@ ffmpeg/
 src/DjiLrf.App/templates/*.lrf
 !src/DjiLrf.App/templates/.gitkeep
 
+# 示例素材（必须提交）
+!src/DjiLrf.App/Sample/
+!src/DjiLrf.App/Sample/opening.mp4
+
 # 测试产物
 test/
 *.lrf
