@@ -240,8 +240,8 @@
   <div class="grid">
     <div class="card">
       <div class="ico">🔍</div>
-      <h3>自动检测相机</h3>
-      <p>每 2 秒扫描磁盘，发现大疆设备自动列出 DCIM 里的所有视频，含首帧缩略图、时长、分辨率。</p>
+      <h3>事件驱动检测</h3>
+      <p>插线即时响应，不轮询扫盘。每个盘符只探测一次并记住结论，拔出后自动清除 —— 不磨损存储卡。</p>
     </div>
     <div class="card">
       <div class="ico">⚡</div>
@@ -254,14 +254,14 @@
       <p>转换完直接替换相机里的文件，原文件自动备份到本地。失败可回滚。</p>
     </div>
     <div class="card">
+      <div class="ico">🎬</div>
+      <h3>内置示例</h3>
+      <p>附带一段 10 秒片头曲。第一次打开点一下就能走完整流程，不用先准备素材。</p>
+    </div>
+    <div class="card">
       <div class="ico">🏷️</div>
       <h3>角落标签</h3>
       <p>可在前几秒左上角叠加文字（黑底白字），用来标集号、片名。支持自定义字体字号。</p>
-    </div>
-    <div class="card">
-      <div class="ico">🎛️</div>
-      <h3>参数可调</h3>
-      <p>分辨率、帧率、码率、起始截取位置都能改。默认 712×400 / 60fps / 1.2Mbps。</p>
     </div>
     <div class="card">
       <div class="ico">📦</div>
@@ -304,6 +304,12 @@
         左边选中相机 → 列表出现里面的视频 → 右边选源文件 →
         填标签（可选）→ 点「开始转换」。
       </p>
+      <div class="note">
+        <strong>想先试试？</strong>
+        点左下角「▶ 用内置示例试试」—— 会载入一段内嵌的片头曲（10 秒，712×400）并调好参数。
+        直接点「开始转换」，十几秒后就能看到 <code>示例.lrf</code>，
+        <strong>不需要先准备任何源视频</strong>。
+      </div>
     </div>
     <div class="step">
       <h3>写回相机</h3>
@@ -385,6 +391,23 @@ fontfile='C:/Windows/Fonts/STSONG.TTF'</pre>
     另外不要把滤镜写进 <code>-/filter:v</code> 脚本文件 —— ffmpeg 在 Windows 上按 ANSI 代码页读它，中文会变乱码。
     直接走 <code>-vf</code> 命令行参数（UTF-16）就没问题。
   </p>
+
+  <h3 style="font-size:17px;margin:26px 0 6px">⑥ 磁盘访问策略</h3>
+  <p style="color:var(--dim);font-size:14.5px;margin-bottom:12px">
+    存储卡和 U 盘的写入寿命有限，所以刻意避免任何周期性扫盘：
+  </p>
+  <table class="plain">
+    <thead><tr><th>场景</th><th>行为</th></tr></thead>
+    <tbody>
+      <tr><td>插入 / 拔出</td><td><code>WM_DEVICECHANGE</code> 即时通知，不轮询</td></tr>
+      <tr><td>无设备变化</td><td>只读系统挂载表，<strong>零磁盘 I/O</strong></td></tr>
+      <tr><td>首次见到某盘符</td><td>只查一次 <code>X:\DCIM</code> 是否存在，不枚举目录</td></tr>
+      <tr><td>判定为非大疆</td><td>记入黑名单，本会话不再碰该盘符</td></tr>
+      <tr><td>磁盘弹出</td><td>销毁该盘符全部标记，重新插入才重新探测</td></tr>
+      <tr><td>列出视频</td><td>一次目录枚举，大小/时间随目录项返回</td></tr>
+      <tr><td>时长与首帧</td><td>按需读取，按 <code>文件名+大小+修改时间</code> 缓存</td></tr>
+    </tbody>
+  </table>
 
   <h3 style="font-size:17px;margin:26px 0 6px">文件结构</h3>
   <pre><span class="tree">ftyp   <span class="c">← 从模板克隆</span>
