@@ -10,7 +10,7 @@
 
 | 分支 | 项目 | 说明 |
 |---|---|---|
-| [DjiLrf](../../tree/DjiLrf) | **DJI LRF 转换器** | 把任意视频转换成大疆相机可播放的 `.LRF`，支持自动识别相机、首帧预览、一键写回。**最新** |
+| [DjiLrf](../../tree/DjiLrf) | **DJI LRF 转换器** | 把任意视频转换成大疆相机可播放的 `.LRF`，支持事件驱动设备检测、首帧预览、一键写回 |
 | [yigan](../../tree/yigan) | 一杆清台 | 台球游戏 · APK / HTML5 |
 | [Waterline](../../tree/Waterline) | 流水入杯 | 原生 Android 水流物理解谜，16 关 + 关卡编辑器 |
 | [magiscapes-saveeditor](../../tree/magiscapes-saveeditor) | MagiScapes 存档编辑器 | 存档修改工具（C# WinForms） |
@@ -22,11 +22,27 @@
 
 ---
 
+## 下载
+
+所有可执行产物统一在 [Releases](../../releases) 页面，tag 带项目前缀：
+
+| Tag | 项目 | 资产 |
+|---|---|---|
+| [`v1.1.0`](../../releases/tag/v1.1.0) | DJI LRF 转换器 | `DjiLrf-v1.1.0-win-x64.zip`（143 MB） |
+| [`v1.0.0`](../../releases/tag/v1.0.0) | DJI LRF 转换器 | `DjiLrf-v1.0.0-win-x64.zip`（142 MB） |
+| [`Waterline-v1.0.49`](../../releases/tag/Waterline-v1.0.49) | 流水入杯 | `Waterline-v1.0.49.apk`（4 MB） |
+| [`magiscapes-saveeditor-v1.1.1`](../../releases/tag/magiscapes-saveeditor-v1.1.1) | MagiScapes 存档编辑器 | `MagiScapesSaveEditor.exe`（63 MB）+ catalog |
+| [`yunhai-ring-v0.2.8.14`](../../releases/tag/yunhai-ring-v0.2.8.14) | 云海转盘 | `yunhai-wheel-v0.2.8.14.apk`（0.4 MB） |
+
+> 迁移过来的项目**只保留最新版** Release。历史版本请查对应分支的 commit 历史。
+
+---
+
 ## 快速开始
 
 ### DJI LRF 转换器
 
-从 [Releases](../../releases/latest) 下载 `DjiLrf-v*-win-x64.zip`，解压，双击 `DjiLrf.exe`。
+从 [`v1.1.0`](../../releases/tag/v1.1.0) 下载 zip，解压，双击 `DjiLrf.exe`。
 
 单文件内嵌 .NET 运行时，不需要装任何东西。详见 [该分支的 README](../../tree/DjiLrf#readme)。
 
@@ -46,7 +62,8 @@ dshproject (main)          ← 本文件，总入口
 ├── tuibiji-donghai        ← ...
 ├── renew-randomcheckname  ← ...
 ├── xiaoheiheminigames     ← ...
-└── English-Wordgame-rainstone103
+├── English-Wordgame-rainstone103
+└── gh-pages               ← Pages 站点
 ```
 
 克隆某个项目：
@@ -57,10 +74,24 @@ git clone -b DjiLrf https://github.com/Yamgchenghu/dshproject.git
 
 ---
 
-## Pages 与 Release
+## Pages
 
-- **Pages**：本仓库的 Pages 从 `gh-pages` 分支发布，是 [DJI LRF 转换器](https://yamgchenghu.github.io/dshproject/) 的官网
-- **Release**：统一在 [Releases](../../releases/latest) 页面，资产按项目名区分
+从 `gh-pages` 分支发布：[yamgchenghu.github.io/dshproject](https://yamgchenghu.github.io/dshproject/) —— DJI LRF 转换器官网。
+
+---
+
+## 迁移记录
+
+以下仓库已并入本仓库对应分支，原仓库已删除：
+
+| 原仓库 | 现分支 | 说明 |
+|---|---|---|
+| `dshproject-Waterline` | `Waterline` | 提交 SHA 一致 |
+| `dshproject-magiscapes-saveeditor` | `magiscapes-saveeditor` | 提交 SHA 一致 |
+| `dshproject-yunhai-ring` | `yunhai-ring` | 提交 SHA 一致 |
+| `dshproject-English-Wordgame-rainstone103` | `English-Wordgame-rainstone103` | 提交 SHA 一致 |
+
+Release 资产已迁到本仓库，tag 加项目前缀避免冲突。
 
 ---
 
