@@ -55,17 +55,42 @@ class TetherClient {
 
     private suspend fun service(): ITetherService {
         boundService?.let { existing ->
-            if (existing.asBinder().pingBinder()) return existing
-            boundService = null
+            if (!existing.asBinder().pingBinder()) {
+                boundService = null
+            } else if (contractOf(existing) == TetherService.CONTRACT_VERSION) {
+                return existing
+            } else {
+                // A previous app build left an old Shizuku UserService alive.
+                // Stop its session, terminate the old helper, then bind a fresh one.
+                retireStale(existing)
+            }
         }
 
-        val deferred = CompletableDeferred<ITetherService>()
-        pendingBind = deferred
-        Shizuku.bindUserService(userServiceArgs, connection)
+        repeat(2) {
+            val deferred = CompletableDeferred<ITetherService>()
+            pendingBind = deferred
+            Shizuku.bindUserService(userServiceArgs, connection)
 
-        val bound = awaitBind(deferred)
-        observeDeath(bound)
-        return bound
+            val bound = awaitBind(deferred)
+            observeDeath(bound)
+            if (contractOf(bound) == TetherService.CONTRACT_VERSION) return bound
+            retireStale(bound)
+        }
+
+        throw IllegalStateException(
+            "UserService is stale: could not replace the previous helper; " +
+                "restart Shizuku or the app",
+        )
+    }
+
+    private fun contractOf(bound: ITetherService): Int? =
+        runCatching { bound.contractVersion }.getOrNull()
+
+    private fun retireStale(bound: ITetherService) {
+        // Stop the old session/hotspot first so the new helper can start cleanly.
+        runCatching { bound.stop() }
+        releaseBinding(shouldTerminate = true)
+        boundService = null
     }
 
     private suspend fun awaitBind(deferred: CompletableDeferred<ITetherService>): ITetherService =
