@@ -33,9 +33,7 @@ object AppStorage {
         if (store == null) {
             store = PreferenceDataStoreFactory.create(
                 produceFile = { File(root, DATABASE_NAME) },
-                produceMigrations = {
-                    listOf(RenamedKeys.migration(), RetiredUsbTethering.migration())
-                },
+                migrations = listOf(RenamedKeys.migration(), RetiredUsbTethering.migration()),
             )
         }
         return root
