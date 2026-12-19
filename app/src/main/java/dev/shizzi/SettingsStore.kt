@@ -9,7 +9,6 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import dev.shizzi.ui.theme.AccentChoice
 import dev.shizzi.ui.theme.DesignLanguage
 import dev.shizzi.ui.theme.ThemeChoice
@@ -56,17 +55,14 @@ data class Settings(
     val automationToken: String = "",
 )
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "settings",
-    produceMigrations = { listOf(RenamedKeys.migration(), RetiredUsbTethering.migration()) },
-)
-
 class SettingsStore(private val context: Context) {
 
-    val settings: Flow<Settings> = context.dataStore.data.map(::toSettings)
+    private val dataStore: DataStore<Preferences> = AppStorage.dataStore(context)
+
+    val settings: Flow<Settings> = dataStore.data.map(::toSettings)
 
     suspend fun backfillTokenIfEnabled() {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             if (preferences[AUTOMATION] != true) return@edit
 
             preferences.mintTokenIfAbsent()
@@ -74,19 +70,19 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun setTheme(choice: ThemeChoice) {
-        context.dataStore.edit { it[THEME] = choice.name }
+        dataStore.edit { it[THEME] = choice.name }
     }
 
     suspend fun setDesign(design: DesignLanguage) {
-        context.dataStore.edit { it[DESIGN] = design.name }
+        dataStore.edit { it[DESIGN] = design.name }
     }
 
     suspend fun setAccent(accent: AccentChoice) {
-        context.dataStore.edit { it[ACCENT] = accent.serialize() }
+        dataStore.edit { it[ACCENT] = accent.serialize() }
     }
 
     suspend fun addCustomAccent(argb: Int) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val existing = parseAccents(preferences[CUSTOM_ACCENTS])
             if (argb in existing) return@edit
 
@@ -95,51 +91,51 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun setLogging(enabled: Boolean) {
-        context.dataStore.edit { it[LOGGING] = enabled }
+        dataStore.edit { it[LOGGING] = enabled }
     }
 
     suspend fun setVpnMode(mode: VpnMode) {
-        context.dataStore.edit { it[VPN_MODE] = mode.name }
+        dataStore.edit { it[VPN_MODE] = mode.name }
     }
 
     suspend fun setCustomDns(servers: String) {
-        context.dataStore.edit { it[CUSTOM_DNS] = servers }
+        dataStore.edit { it[CUSTOM_DNS] = servers }
     }
 
     suspend fun setWiredTethering(mode: WiredTethering) {
-        context.dataStore.edit { it[WIRED_TETHERING] = mode.name }
+        dataStore.edit { it[WIRED_TETHERING] = mode.name }
     }
 
     suspend fun setWifiHotspot(isOn: Boolean) {
-        context.dataStore.edit { it[WIFI_HOTSPOT] = isOn }
+        dataStore.edit { it[WIFI_HOTSPOT] = isOn }
     }
 
     suspend fun setShareWifi(enabled: Boolean) {
-        context.dataStore.edit { it[SHARE_WIFI] = enabled }
+        dataStore.edit { it[SHARE_WIFI] = enabled }
     }
 
     suspend fun setShareMobile(enabled: Boolean) {
-        context.dataStore.edit { it[SHARE_MOBILE] = enabled }
+        dataStore.edit { it[SHARE_MOBILE] = enabled }
     }
 
     suspend fun setShareVpn(enabled: Boolean) {
-        context.dataStore.edit { it[SHARE_VPN] = enabled }
+        dataStore.edit { it[SHARE_VPN] = enabled }
     }
 
     suspend fun setIpv6(enabled: Boolean) {
-        context.dataStore.edit { it[IPV6] = enabled }
+        dataStore.edit { it[IPV6] = enabled }
     }
 
     suspend fun setApplyHotspotConfig(enabled: Boolean) {
-        context.dataStore.edit { it[APPLY_HOTSPOT_CONFIG] = enabled }
+        dataStore.edit { it[APPLY_HOTSPOT_CONFIG] = enabled }
     }
 
     suspend fun setHotspotName(name: String) {
-        context.dataStore.edit { it[HOTSPOT_NAME] = name }
+        dataStore.edit { it[HOTSPOT_NAME] = name }
     }
 
     suspend fun setAccessMode(mode: AccessMode) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[ACCESS_MODE] = mode.name
             if (mode == AccessMode.PASSWORD &&
                 !HotspotAccessRules.isValidWifiPassword(preferences[PORTAL_PIN].orEmpty())
@@ -154,7 +150,7 @@ class SettingsStore(private val context: Context) {
 
     /** Older builds stored a 6-digit portal PIN; WPA2 needs a fresh 8+ digit key. */
     suspend fun ensureAccessDefaults() {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val mode = parseAccessMode(preferences[ACCESS_MODE])
             if (mode == AccessMode.PASSWORD &&
                 !HotspotAccessRules.isValidWifiPassword(preferences[PORTAL_PIN].orEmpty())
@@ -168,7 +164,7 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun setPortalPin(pin: String) {
-        context.dataStore.edit {
+        dataStore.edit {
             it[PORTAL_PIN] = pin
                 .filter { char -> char in '!'..'~' }
                 .take(HotspotAccessRules.WIFI_PASSWORD_MAX)
@@ -176,31 +172,31 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun setTotpSeed(seed: String) {
-        context.dataStore.edit { it[TOTP_SEED] = seed.trim().uppercase() }
+        dataStore.edit { it[TOTP_SEED] = seed.trim().uppercase() }
     }
 
     suspend fun setPortalTemplate(template: String) {
-        context.dataStore.edit { it[PORTAL_TEMPLATE] = template }
+        dataStore.edit { it[PORTAL_TEMPLATE] = template }
     }
 
     suspend fun setWhitelist(macs: List<String>) {
-        context.dataStore.edit { it[WHITELIST] = encodeMacs(macs) }
+        dataStore.edit { it[WHITELIST] = encodeMacs(macs) }
     }
 
     suspend fun setBlacklist(macs: List<String>) {
-        context.dataStore.edit { it[BLACKLIST] = encodeMacs(macs) }
+        dataStore.edit { it[BLACKLIST] = encodeMacs(macs) }
     }
 
     suspend fun setMaxClients(count: Int) {
-        context.dataStore.edit { it[MAX_CLIENTS] = count.coerceAtLeast(0) }
+        dataStore.edit { it[MAX_CLIENTS] = count.coerceAtLeast(0) }
     }
 
     suspend fun setQuotaMb(megabytes: Long) {
-        context.dataStore.edit { it[QUOTA_MB] = megabytes.coerceAtLeast(0) }
+        dataStore.edit { it[QUOTA_MB] = megabytes.coerceAtLeast(0) }
     }
 
     suspend fun setSchedule(enabled: Boolean, start: String, stop: String) {
-        context.dataStore.edit {
+        dataStore.edit {
             it[SCHEDULE_ENABLED] = enabled
             it[SCHEDULE_START] = start.take(5)
             it[SCHEDULE_STOP] = stop.take(5)
@@ -208,18 +204,18 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun setOnboardingComplete(hasCompleted: Boolean) {
-        context.dataStore.edit { it[ONBOARDED] = hasCompleted }
+        dataStore.edit { it[ONBOARDED] = hasCompleted }
     }
 
     suspend fun setAutomationEnabled(isEnabled: Boolean) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[AUTOMATION] = isEnabled
             if (isEnabled) preferences.mintTokenIfAbsent()
         }
     }
 
     suspend fun setAutomationToken(token: String) {
-        context.dataStore.edit { it[AUTOMATION_TOKEN] = token }
+        dataStore.edit { it[AUTOMATION_TOKEN] = token }
     }
 
     private fun MutablePreferences.mintTokenIfAbsent() {

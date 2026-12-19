@@ -16,3 +16,5 @@ require (
 	golang.org/x/time v0.15.0 // indirect
 	golang.org/x/tools v0.48.0 // indirect
 )
+
+tool golang.org/x/mobile/cmd/gobind

@@ -17,7 +17,7 @@ data class DownloadFailure(val reason: String, val isConnectivity: Boolean)
 class ApexDownloader(private val context: Context) {
 
     fun download(onProgress: (DownloadProgress) -> Unit): Result<File> {
-        val destination = File(context.filesDir, TetheringApex.FILE_NAME)
+        val destination = File(AppStorage.root(context), TetheringApex.FILE_NAME)
 
         return runCatching { fetch(destination, onProgress) }
             .recoverCatching { failure ->

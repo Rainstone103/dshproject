@@ -222,7 +222,7 @@ class TetherService : ITetherService.Stub {
         private const val TAG = "TetherService"
         private const val STACK_TRACE_CHARS = 4000
 
-        const val REPORT_PATH = "/data/local/tmp/shizzi-probe-report.json"
+        const val REPORT_PATH = "/sdcard/Android/data/com.dsh.hotspot/files/shizzi-probe-report.json"
 
         private const val SHELL_PACKAGE = "com.android.shell"
 

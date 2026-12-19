@@ -15,6 +15,17 @@
   上网；后续要做 1.3.0 的「智能路由 / 国内 IP 直连」，保留全局模式。
 - 详细限制见 [`recovery/README.md`](recovery/README.md)。
 
+## 存档数据位置
+
+所有存档数据写入 **`Android/data/com.dsh.hotspot/files/`**，不再写入 `/data/data`：
+
+- `settings.preferences_pb`：设置、TOTP 种子、黑白名单、限额、定时、门户模板、自动化令牌。
+- `session.log` / `shizzi.log`：App 与 Shizuku helper 的日志。
+- `exports/`：导出的诊断报告。
+- `TetheringApex` 缓存：下载的 tethering 资源。
+
+升级后会从旧的 `/data/data` 一次性迁移并删除旧文件；`Android/data` 随卸载删除，卸载前需自行备份。
+
 ## 构建
 
 环境：JDK 17、Android SDK 35、Go 1.26、gomobile。

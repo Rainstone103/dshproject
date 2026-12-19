@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import dev.shizzi.BuildConfig
 import dev.shizzi.R
+import dev.shizzi.AppStorage
 import dev.shizzi.SessionLog
 import java.io.File
 
@@ -36,7 +37,7 @@ fun Context.exportReport(report: String) {
 }
 
 private fun Context.writeExport(report: String): android.net.Uri {
-    val directory = File(filesDir, EXPORT_DIR).apply { mkdirs() }
+    val directory = File(AppStorage.root(this), EXPORT_DIR).apply { mkdirs() }
     val file = File(directory, EXPORT_NAME)
     file.writeText(report)
 

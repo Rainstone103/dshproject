@@ -16,7 +16,8 @@ class App : Application() {
         super.onCreate()
         instance = this
 
-        SessionLog.useAppStorage(filesDir)
+        val storageRoot = AppStorage.initialize(this)
+        SessionLog.useAppStorage(storageRoot)
         applyStoredSettings()
 
         liftHiddenApiRestrictions()
