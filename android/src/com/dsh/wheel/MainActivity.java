@@ -100,6 +100,10 @@ public class MainActivity extends Activity {
     private final Object dbLock = new Object();
     private File dbFile;
     private SharedPreferences prefs;
+    private File dataRoot;
+    private File appCacheDir;
+    private File internalFilesDir;
+    private File internalCacheDir;
 
     private String pendingExportText;
     private byte[] pendingExportBytes;
@@ -114,14 +118,143 @@ public class MainActivity extends Activity {
         PendingSpeech(String t, float r, float p) { text = t; rate = r; pitch = p; }
     }
 
+    private boolean copyTree(File src, File dst) {
+        if (src == null || !src.exists()) return true;
+        if (src.isDirectory()) {
+            if (!dst.exists() && !dst.mkdirs()) return false;
+            File[] items = src.listFiles();
+            if (items == null) return true;
+            boolean ok = true;
+            for (File item : items) ok = copyTree(item, new File(dst, item.getName())) && ok;
+            return ok;
+        }
+        if (dst.exists()) return true;
+        File parent = dst.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+        try (InputStream in = new FileInputStream(src); OutputStream out = new FileOutputStream(dst)) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            out.flush();
+            if (out instanceof FileOutputStream) ((FileOutputStream) out).getFD().sync();
+            return true;
+        } catch (Exception e) {
+            try { if (dst.exists()) dst.delete(); } catch (Exception ignored) {}
+            return false;
+        }
+    }
+
+    private void deleteTreeContents(File dir) {
+        if (dir == null || !dir.exists()) return;
+        File[] items = dir.listFiles();
+        if (items == null) return;
+        for (File item : items) {
+            if (item.isDirectory()) {
+                deleteTreeContents(item);
+                try { item.delete(); } catch (Exception ignored) {}
+            } else {
+                try { item.delete(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private boolean replacePathText(File dir, String from, String to) {
+        if (dir == null || !dir.isDirectory()) return true;
+        File[] items = dir.listFiles();
+        if (items == null) return true;
+        boolean ok = true;
+        for (File item : items) {
+            if (item.isDirectory()) {
+                ok = replacePathText(item, from, to) && ok;
+            } else if (item.getName().endsWith(".json") || item.getName().endsWith(".txt")) {
+                try {
+                    String text;
+                    try (FileInputStream in = new FileInputStream(item)) {
+                        text = new String(readAll(in), StandardCharsets.UTF_8);
+                    }
+                    if (text.contains(from)) {
+                        File tmp = new File(item.getParentFile(), item.getName() + ".migrating");
+                        try (FileOutputStream out = new FileOutputStream(tmp)) {
+                            out.write(text.replace(from, to).getBytes(StandardCharsets.UTF_8));
+                            out.flush();
+                            out.getFD().sync();
+                        }
+                        try { if (item.exists()) item.delete(); } catch (Exception ignored) {}
+                        if (!tmp.renameTo(item)) ok = false;
+                    }
+                } catch (Exception e) { ok = false; }
+            }
+        }
+        return ok;
+    }
+
+    private void migrateInternalStorage() {
+        if (dataRoot == null || internalFilesDir == null || dataRoot.equals(internalFilesDir)) return;
+        File marker = new File(dataRoot, ".storage_migrated_v1");
+        if (marker.exists()) return;
+        boolean ok = copyTree(internalFilesDir, dataRoot);
+        ok = copyTree(internalCacheDir, appCacheDir) && ok;
+        if (!ok) return;
+        try {
+            String oldFilesAbs = internalFilesDir.getAbsolutePath();
+            String newFilesAbs = dataRoot.getAbsolutePath();
+            String oldCacheAbs = internalCacheDir.getAbsolutePath();
+            String newCacheAbs = appCacheDir.getAbsolutePath();
+            replacePathText(dataRoot, oldFilesAbs, newFilesAbs);
+            replacePathText(dataRoot, oldFilesAbs.replace("/data/user/0/", "/data/data/"), newFilesAbs);
+            replacePathText(dataRoot, oldCacheAbs, newCacheAbs);
+            replacePathText(dataRoot, oldCacheAbs.replace("/data/user/0/", "/data/data/"), newCacheAbs);
+            String fontName = prefs == null ? "" : prefs.getString("font_name", "");
+            if (!fontName.isEmpty()) writeFontName(fontName);
+            if (prefs != null) prefs.edit().remove("font_name").apply();
+            deleteTreeContents(internalFilesDir);
+            deleteTreeContents(internalCacheDir);
+            try { marker.createNewFile(); } catch (Exception ignored) {}
+        } catch (Exception ignored) {}
+    }
+
+    private File fontNameFile() { return new File(dataRoot, "font_name.txt"); }
+
+    private String readFontName() {
+        try {
+            File f = fontNameFile();
+            if (f.exists()) {
+                try (FileInputStream in = new FileInputStream(f)) {
+                    return new String(readAll(in), StandardCharsets.UTF_8).trim();
+                }
+            }
+        } catch (Exception ignored) {}
+        try { return prefs == null ? "" : prefs.getString("font_name", ""); } catch (Exception ignored) { return ""; }
+    }
+
+    private void writeFontName(String name) {
+        try {
+            File f = fontNameFile();
+            try (FileOutputStream out = new FileOutputStream(f)) {
+                out.write((name == null ? "" : name).getBytes(StandardCharsets.UTF_8));
+                out.flush();
+            }
+        } catch (Exception ignored) {}
+        try { if (prefs != null) prefs.edit().remove("font_name").apply(); } catch (Exception ignored) {}
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        dbFile = new File(getFilesDir(), "wheels.json");
+        internalFilesDir = getFilesDir();
+        internalCacheDir = getCacheDir();
         prefs = getSharedPreferences("wheel", MODE_PRIVATE);
-        File fontDir = new File(getFilesDir(), "fonts");
+        File ext = null;
+        try { ext = getExternalFilesDir(null); } catch (Exception ignored) {}
+        dataRoot = (ext != null && (ext.exists() || ext.mkdirs()) && ext.canWrite()) ? ext : internalFilesDir;
+        appCacheDir = new File(dataRoot, "cache");
+        if (!dataRoot.exists()) dataRoot.mkdirs();
+        if (!appCacheDir.exists()) appCacheDir.mkdirs();
+        migrateInternalStorage();
+        dbFile = new File(dataRoot, "wheels.json");
+        File fontDir = new File(dataRoot, "fonts");
         if (!fontDir.exists()) fontDir.mkdirs();
-        File voiceDir = new File(getFilesDir(), "voices");
+        File voiceDir = new File(dataRoot, "voices");
         if (!voiceDir.exists()) voiceDir.mkdirs();
         cleanupTtsCache();
 
@@ -309,13 +442,13 @@ public class MainActivity extends Activity {
     private File downloadAudio(String urlStr, String apiKey) throws IOException {
         cleanupTtsCache();
         final String key = sha1(urlStr);
-        final File target = new File(getCacheDir(), "sovits_" + key + ".wav");
+        final File target = new File(appCacheDir, "sovits_" + key + ".wav");
         final long now = System.currentTimeMillis();
         if (target.exists() && target.length() > 128) {
             return target;
         }
         if (target.exists()) target.delete();
-        final File tmp = new File(getCacheDir(), "sovits_tmp_" + System.currentTimeMillis() + ".wav");
+        final File tmp = new File(appCacheDir, "sovits_tmp_" + System.currentTimeMillis() + ".wav");
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(urlStr).openConnection();
@@ -485,7 +618,7 @@ public class MainActivity extends Activity {
         if (data == null || data.length < 128) throw new IOException("服务器返回的音频是空的");
         String ext = "wav";
         if (format != null && format.toLowerCase(Locale.ROOT).contains("mp3")) ext = "mp3";
-        File f = new File(getCacheDir(), "custom_tts_" + System.nanoTime() + "." + ext);
+        File f = new File(appCacheDir, "custom_tts_" + System.nanoTime() + "." + ext);
         try (FileOutputStream out = new FileOutputStream(f)) {
             out.write(data);
             out.flush();
@@ -585,7 +718,7 @@ public class MainActivity extends Activity {
     private String referenceAudioDataUrl(String path) throws IOException {
         if (path == null || path.trim().isEmpty()) throw new IOException("请先选择参考音频");
         File f = new File(path.trim());
-        String root = getFilesDir().getCanonicalPath();
+        String root = dataRoot.getCanonicalPath();
         String canonical = f.getCanonicalPath();
         if (!canonical.startsWith(root + File.separator)) throw new IOException("参考音频路径无效");
         if (!f.exists() || f.length() < 1024) throw new IOException("参考音频不存在或太小");
@@ -737,7 +870,7 @@ public class MainActivity extends Activity {
 
     private File customCacheFile(String key, String format) {
         String ext = format != null && format.toLowerCase(Locale.ROOT).contains("mp3") ? "mp3" : "wav";
-        return new File(getCacheDir(), "custom_tts_" + sha1(key) + "." + ext);
+        return new File(appCacheDir, "custom_tts_" + sha1(key) + "." + ext);
     }
 
     private String customEngineKey(JSONObject o, String provider, String url, String model, String voice, String mode, String format, float speed, String refPath) throws IOException {
@@ -748,7 +881,7 @@ public class MainActivity extends Activity {
 
     private File segmentCacheFile(String engineKey, String category, String text, String format) {
         String ext = format != null && format.toLowerCase(Locale.ROOT).contains("mp3") ? "mp3" : "wav";
-        File dir = new File(new File(getFilesDir(), "tts_cache"), sha1(engineKey).substring(0, 16) + "/" + category);
+        File dir = new File(new File(dataRoot, "tts_cache"), sha1(engineKey).substring(0, 16) + "/" + category);
         if (!dir.exists()) dir.mkdirs();
         return new File(dir, sha1(text) + "." + ext);
     }
@@ -886,8 +1019,8 @@ public class MainActivity extends Activity {
         if (path == null || path.trim().isEmpty()) return null;
         File f = new File(path.trim());
         String canonical = f.getCanonicalPath();
-        String cacheRoot = getCacheDir().getCanonicalPath();
-        String segmentRoot = new File(getFilesDir(), "tts_cache").getCanonicalPath();
+        String cacheRoot = appCacheDir.getCanonicalPath();
+        String segmentRoot = new File(dataRoot, "tts_cache").getCanonicalPath();
         if (!canonical.startsWith(cacheRoot + File.separator) && !canonical.startsWith(segmentRoot + File.separator)) return null;
         String n = f.getName().toLowerCase(Locale.ROOT);
         if (!n.endsWith(".mp3") && !n.endsWith(".wav") && !n.endsWith(".m4a")) return null;
@@ -928,7 +1061,7 @@ public class MainActivity extends Activity {
         String engine = "";
         try { engine = tts == null ? "" : tts.getDefaultEngine(); } catch (Exception ignored) {}
         String key = "system|" + engine + "|" + Locale.getDefault().toLanguageTag() + "|" + text + "|" + rate + "|" + pitch;
-        return new File(getCacheDir(), "tts_" + sha1(key) + ".wav");
+        return new File(appCacheDir, "tts_" + sha1(key) + ".wav");
     }
 
     private void closeSynthPfd(String id) {
@@ -985,7 +1118,7 @@ public class MainActivity extends Activity {
                 else playFile(cache, false);
                 return;
             }
-            final File tmp = new File(getCacheDir(), "tts_tmp_" + System.nanoTime() + ".wav");
+            final File tmp = new File(appCacheDir, "tts_tmp_" + System.nanoTime() + ".wav");
             final boolean h = hold;
             final String fb = fallback;
             final float rt = rate, pt = pitch;
@@ -1014,7 +1147,7 @@ public class MainActivity extends Activity {
     }
 
     private File systemSegmentCacheFile(String engineKey, String category, String text) {
-        File dir = new File(new File(getFilesDir(), "tts_cache_system"), sha1(engineKey).substring(0, 16) + "/" + category);
+        File dir = new File(new File(dataRoot, "tts_cache_system"), sha1(engineKey).substring(0, 16) + "/" + category);
         if (!dir.exists()) dir.mkdirs();
         return new File(dir, sha1(text) + ".wav");
     }
@@ -1041,7 +1174,7 @@ public class MainActivity extends Activity {
                 fillSystemSegments(parts, index + 1, files, engineKey, rate, pitch, hold, fallback);
                 return;
             }
-            final File tmp = new File(getCacheDir(), "tts_tmp_" + System.nanoTime() + ".wav");
+            final File tmp = new File(appCacheDir, "tts_tmp_" + System.nanoTime() + ".wav");
             final java.util.List<File> out = files;
             synthSystemToFile(text, rate, pitch, tmp, () -> {
                 try {
@@ -1288,7 +1421,7 @@ public class MainActivity extends Activity {
     }
 
     private File fontFile() {
-        return new File(new File(getFilesDir(), "fonts"), "custom.font");
+        return new File(new File(dataRoot, "fonts"), "custom.font");
     }
 
     private static String detectFontFormat(byte[] h) {
@@ -1346,7 +1479,7 @@ public class MainActivity extends Activity {
 
     private void importFont(final Uri uri, final String name) {
         new Thread(() -> {
-            File dir = new File(getFilesDir(), "fonts");
+            File dir = new File(dataRoot, "fonts");
             if (!dir.exists() && !dir.mkdirs()) {
                 eval("window.__onFontError && window.__onFontError('无法创建字体目录');");
                 return;
@@ -1379,7 +1512,7 @@ public class MainActivity extends Activity {
                 File target = fontFile();
                 if (target.exists() && !target.delete()) { /* ignore */ }
                 if (!tmp.renameTo(target)) throw new IOException("保存字体失败");
-                prefs.edit().putString("font_name", name == null ? "" : name).apply();
+                writeFontName(name == null ? "" : name);
                 String version = target.length() + "-" + target.lastModified();
                 eval("window.__onFontPicked && window.__onFontPicked(" + JSONObject.quote(name == null ? "" : name)
                         + "," + JSONObject.quote(fmt) + "," + JSONObject.quote(version) + "," + target.length() + ");");
@@ -1401,7 +1534,7 @@ public class MainActivity extends Activity {
             o.put("format", fmt);
             o.put("size", f.length());
             o.put("version", f.length() + "-" + f.lastModified());
-            o.put("name", prefs.getString("font_name", ""));
+            o.put("name", readFontName());
             return o.toString();
         } catch (Exception e) {
             return "{\"exists\":false}";
@@ -1522,10 +1655,10 @@ public class MainActivity extends Activity {
     private void cleanupTtsCache() {
         new Thread(() -> {
             try {
-                File[] files = getCacheDir().listFiles();
+                File[] files = appCacheDir.listFiles();
                 if (files == null) return;
                 long now = System.currentTimeMillis();
-                cleanupTtsDir(new File(getFilesDir(), "tts_cache_system"), SYSTEM_TTS_CACHE_MS, now);
+                cleanupTtsDir(new File(dataRoot, "tts_cache_system"), SYSTEM_TTS_CACHE_MS, now);
                 for (File f : files) {
                     long age = now - f.lastModified();
                     String n = f.getName();
@@ -1591,7 +1724,7 @@ public class MainActivity extends Activity {
 
     private void copyAudio(final Uri uri, final String name) {
         new Thread(() -> {
-            File dir = new File(getFilesDir(), "voices");
+            File dir = new File(dataRoot, "voices");
             if (!dir.exists() && !dir.mkdirs()) {
                 eval("window.__onAudioError && window.__onAudioError('无法创建音频目录');");
                 return;
@@ -2090,7 +2223,7 @@ public class MainActivity extends Activity {
         public boolean isChineseLocale() { return "zh".equals(Locale.getDefault().getLanguage()); }
 
         @JavascriptInterface
-        public String appVersion() { return "0.2.8.14"; }
+        public String appVersion() { return "0.2.8.16"; }
 
         @JavascriptInterface
         public String loadData() {
@@ -2110,7 +2243,7 @@ public class MainActivity extends Activity {
         public void saveData(String json) {
             if (json == null) return;
             synchronized (dbLock) {
-                File tmp = new File(getFilesDir(), "wheels.json.tmp");
+                File tmp = new File(dataRoot, "wheels.json.tmp");
                 try {
                     try (FileOutputStream out = new FileOutputStream(tmp)) {
                         out.write(json.getBytes(StandardCharsets.UTF_8));
@@ -2244,7 +2377,7 @@ public class MainActivity extends Activity {
             JSONArray arr = new JSONArray();
             try {
                 java.util.List<File> files = new java.util.ArrayList<>();
-                File cache = getCacheDir();
+                File cache = appCacheDir;
                 File[] all = cache == null ? null : cache.listFiles();
                 if (all != null) {
                     for (File f : all) {
@@ -2254,8 +2387,8 @@ public class MainActivity extends Activity {
                         }
                     }
                 }
-                collectTtsFiles(new File(getFilesDir(), "tts_cache"), files, 0);
-                collectTtsFiles(new File(getFilesDir(), "tts_cache_system"), files, 0);
+                collectTtsFiles(new File(dataRoot, "tts_cache"), files, 0);
+                collectTtsFiles(new File(dataRoot, "tts_cache_system"), files, 0);
                 for (File f : files) {
                     JSONObject o = new JSONObject();
                     o.put("path", f.getAbsolutePath());
@@ -2373,7 +2506,7 @@ public class MainActivity extends Activity {
         public String listTtsCache() {
             JSONArray arr = new JSONArray();
             try {
-                File[] all = getCacheDir().listFiles();
+                File[] all = appCacheDir.listFiles();
                 if (all != null) {
                     for (File f : all) {
                         if (!f.isFile()) continue;
@@ -2396,7 +2529,7 @@ public class MainActivity extends Activity {
             new Thread(() -> {
                 try {
                     JSONArray arr = new JSONArray(namesJson == null ? "[]" : namesJson);
-                    File dir = getCacheDir();
+                    File dir = appCacheDir;
                     java.util.List<File> files = new java.util.ArrayList<>();
                     for (int i = 0; i < arr.length(); i++) {
                         String n = arr.optString(i, "");
@@ -2415,7 +2548,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void exportTtsCache() {
             new Thread(() -> {
-                File[] all = getCacheDir().listFiles();
+                File[] all = appCacheDir.listFiles();
                 java.util.List<File> files = new java.util.ArrayList<>();
                 if (all != null) {
                     for (File f : all) {
@@ -2460,7 +2593,7 @@ public class MainActivity extends Activity {
                 if ("claude".equals(id)){ file = "tts_samples/claude_sonnet_5_5.mp3"; name = "Claude sonnet 5.5.mp3"; }
                 else if ("gpt6".equals(id)){ file = "tts_samples/gpt6_1sol.mp3"; name = "GPT6.1sol.mp3"; }
                 else return "";
-                File dir = new File(getFilesDir(), "tts_voices");
+                File dir = new File(dataRoot, "tts_voices");
                 if (!dir.exists() && !dir.mkdirs()) return "";
                 File out = new File(dir, "builtin_" + id + ".mp3");
                 if (out.exists() && out.length() > 1024) return out.getAbsolutePath();
@@ -2482,12 +2615,12 @@ public class MainActivity extends Activity {
             try {
                 if (path == null || path.trim().isEmpty()) return "";
                 File src = new File(path.trim());
-                String root = getFilesDir().getCanonicalPath();
+                String root = dataRoot.getCanonicalPath();
                 String canonical = src.getCanonicalPath();
                 if (!canonical.startsWith(root + File.separator)) return "";
                 if (!src.exists() || src.length() < 1024) return "";
                 if (src.length() > MAX_AUDIO_BYTES) return "";
-                File dir = new File(getFilesDir(), "tts_voices");
+                File dir = new File(dataRoot, "tts_voices");
                 if (!dir.exists() && !dir.mkdirs()) return "";
                 String ext = extensionOf(name);
                 if ("bin".equals(ext)) ext = extensionOf(path);
@@ -2543,7 +2676,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void deleteAudio(String path) {
             try {
-                File dir = new File(getFilesDir(), "voices");
+                File dir = new File(dataRoot, "voices");
                 String base = dir.getCanonicalPath() + File.separator;
                 File f = new File(path == null ? "" : path);
                 if (f.getCanonicalPath().startsWith(base) && f.isFile()) f.delete();
@@ -2614,9 +2747,9 @@ public class MainActivity extends Activity {
             try {
                 File f = fontFile();
                 if (f.exists()) f.delete();
-                File tmp = new File(new File(getFilesDir(), "fonts"), "custom.tmp");
+                File tmp = new File(new File(dataRoot, "fonts"), "custom.tmp");
                 if (tmp.exists()) tmp.delete();
-                prefs.edit().remove("font_name").apply();
+                try { File nf = fontNameFile(); if (nf.exists()) nf.delete(); } catch (Exception ignored) {}
             } catch (Exception ignored) {}
         }
 

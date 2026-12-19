@@ -2,7 +2,7 @@
 'use strict';
 
 const NATIVE = (typeof window.Android !== 'undefined' && window.Android) ? window.Android : null;
-const APP_VERSION = '0.2.8.14';
+const APP_VERSION = '0.2.8.16';
 const DB_KEY = 'wheelapp.db.v2';
 const PALETTE = ['#E8544A','#F08A3C','#F2C94C','#8CC152','#35BFA3','#2FA8DA','#4C7FE0','#6C63CE','#A45FCB','#D95AA0','#E05A6B','#B7CE3D'];
 const SYSTEM_FONT = '-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Noto Sans SC","Source Han Sans SC",system-ui,sans-serif';
@@ -243,7 +243,10 @@ function flushSave(){
   saveTimer = null;
   let text;
   try { text = JSON.stringify(db); } catch(e){ return; }
-  try { localStorage.setItem(DB_KEY, text); } catch(e){}
+  try {
+    if (!(NATIVE && NATIVE.saveData)) localStorage.setItem(DB_KEY, text);
+    else localStorage.removeItem(DB_KEY);
+  } catch(e){}
   try { if (NATIVE && NATIVE.saveData) NATIVE.saveData(text); } catch(e){}
 }
 document.addEventListener('visibilitychange', function(){ if (document.hidden) flushSave(); });
