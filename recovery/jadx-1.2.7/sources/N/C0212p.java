@@ -1,0 +1,57 @@
+package N;
+
+import B0.i1;
+import a0.C0313s;
+import g2.InterfaceC0578x;
+import r.C0970j;
+import s0.AbstractC0981c;
+/* renamed from: N.p  reason: case insensitive filesystem */
+/* loaded from: classes.dex */
+public final class C0212p extends O1.i implements V1.e {
+
+    /* renamed from: h  reason: collision with root package name */
+    public int f2668h;
+
+    /* renamed from: i  reason: collision with root package name */
+    public final /* synthetic */ C0970j f2669i;
+
+    /* renamed from: j  reason: collision with root package name */
+    public final /* synthetic */ C0313s f2670j;
+
+    /* JADX WARN: 'super' call moved to the top of the method (can break code semantics) */
+    public C0212p(C0970j c0970j, C0313s c0313s, M1.c cVar) {
+        super(2, cVar);
+        this.f2669i = c0970j;
+        this.f2670j = c0313s;
+    }
+
+    @Override // V1.e
+    public final Object g(Object obj, Object obj2) {
+        return ((C0212p) n((M1.c) obj2, (InterfaceC0578x) obj)).q(I1.n.f1593a);
+    }
+
+    @Override // O1.a
+    public final M1.c n(M1.c cVar, Object obj) {
+        return new C0212p(this.f2669i, this.f2670j, cVar);
+    }
+
+    @Override // O1.a
+    public final Object q(Object obj) {
+        N1.a aVar = N1.a.f2822d;
+        int i3 = this.f2668h;
+        if (i3 != 0) {
+            if (i3 == 1) {
+                AbstractC0981c.j0(obj);
+                return I1.n.f1593a;
+            }
+            throw new IllegalStateException("call to 'resume' before 'invoke' with coroutine");
+        }
+        AbstractC0981c.j0(obj);
+        j2.F f = this.f2669i.f8228a;
+        i1 i1Var = new i1(2, this.f2670j);
+        this.f2668h = 1;
+        f.getClass();
+        j2.F.l(f, i1Var, this);
+        return aVar;
+    }
+}

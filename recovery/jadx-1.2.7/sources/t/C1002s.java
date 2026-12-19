@@ -1,0 +1,8 @@
+package t;
+/* renamed from: t.s  reason: case insensitive filesystem */
+/* loaded from: classes.dex */
+public final class C1002s {
+
+    /* renamed from: a  reason: collision with root package name */
+    public static final C1002s f8444a = new Object();
+}

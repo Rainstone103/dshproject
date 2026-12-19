@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="copy_lines">
+        <item quantity="other">复制 %d 行</item>
+    </plurals>
+    <plurals name="notification_device_count">
+        <item quantity="other">%d 台设备</item>
+    </plurals>
+    <plurals name="notification_wired_grace">
+        <item quantity="other">请在 %1$d 分钟内连接数据线以继续共享</item>
+    </plurals>
+    <plurals name="tile_device_count">
+        <item quantity="other">%1$d 台设备 · %2$s</item>
+    </plurals>
+</resources>

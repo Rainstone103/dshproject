@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="copy_lines">
+        <item quantity="other">КОПИРОВАТЬ %d СТРОКИ</item>
+        <item quantity="one">КОПИРОВАТЬ %d СТРОКУ</item>
+        <item quantity="few">КОПИРОВАТЬ %d СТРОКИ</item>
+        <item quantity="many">КОПИРОВАТЬ %d СТРОК</item>
+    </plurals>
+    <plurals name="notification_device_count">
+        <item quantity="other">%d устройства</item>
+        <item quantity="one">%d устройство</item>
+        <item quantity="few">%d устройства</item>
+        <item quantity="many">%d устройств</item>
+    </plurals>
+    <plurals name="notification_wired_grace">
+        <item quantity="other">Подключите кабель в течение %1$d минуты, чтобы продолжить раздачу</item>
+        <item quantity="one">Подключите кабель в течение %1$d минуты, чтобы продолжить раздачу</item>
+        <item quantity="few">Подключите кабель в течение %1$d минут, чтобы продолжить раздачу</item>
+        <item quantity="many">Подключите кабель в течение %1$d минут, чтобы продолжить раздачу</item>
+    </plurals>
+    <plurals name="tile_device_count">
+        <item quantity="other">%1$d устройства · %2$s</item>
+        <item quantity="one">%1$d устройство · %2$s</item>
+        <item quantity="few">%1$d устройства · %2$s</item>
+        <item quantity="many">%1$d устройств · %2$s</item>
+    </plurals>
+</resources>

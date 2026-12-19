@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="copy_lines">
+        <item quantity="other">COPY %d LINES</item>
+        <item quantity="one">COPY %d LINE</item>
+    </plurals>
+    <plurals name="notification_device_count">
+        <item quantity="other">%d devices</item>
+        <item quantity="one">%d device</item>
+    </plurals>
+    <plurals name="notification_wired_grace">
+        <item quantity="other">Connect a cable within %1$d minutes to keep sharing</item>
+        <item quantity="one">Connect a cable within %1$d minute to keep sharing</item>
+    </plurals>
+    <plurals name="tile_device_count">
+        <item quantity="other">%1$d devices · %2$s</item>
+        <item quantity="one">%1$d device · %2$s</item>
+    </plurals>
+</resources>

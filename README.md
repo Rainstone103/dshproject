@@ -1,0 +1,46 @@
+# 热点共享（Prohotpot-for-Android）
+
+仅使用 **Shizuku**（不需要 Root）的 Android 热点共享/网关，基于开源项目
+[Shizzi](https://github.com/carlelieser/shizzi) 扩展。支持共享 WiFi / 移动流量 /
+第三方 VPN、IPv6 开关、网页 TOTP 验证、白名单/黑名单、最大客户端数、流量限额、
+定时开关和自定义热点名称/WPA2 密码。
+
+## 当前源码状态
+
+- 本分支根目录是 **1.2.7** 的 Kotlin + Go + Gradle 源码（versionCode 10）。
+- 这是从 DSH 会话记录回放恢复的原始工程，**不是 APK 反编译结果**；`recovery/` 里是
+  1.2.7 / 1.2.8 APK 的 JADX Java 与 1.2.8 Apktool 解码。
+- APK 无法还原 Go 源码，1.2.8 的 Go 源码没有恢复；本分支的 Go 源码对应 1.2.7。
+- 当前未解决问题（防忘记）：1.2.7 的「共享 VPN」全局模式在第三方 VPN 下仍不能稳定
+  上网；后续要做 1.3.0 的「智能路由 / 国内 IP 直连」，保留全局模式。
+- 详细限制见 [`recovery/README.md`](recovery/README.md)。
+
+## 构建
+
+环境：JDK 17、Android SDK 35、Go 1.26、gomobile。
+
+```bash
+# 构建 Go 数据面 AAR
+cd datapath
+gomobile bind -target=android/arm64,android/arm \
+  -androidapi=30 -o ../app/build/gomobile/datapath.aar .
+
+cd ..
+./gradlew assembleRelease --console=plain
+```
+
+- 发布签名使用仓库 `tools/dsh-unified.keystore`，alias `dsh`；说明见
+  [`tools/DSH-UNIFIED-SIGNING.md`](tools/DSH-UNIFIED-SIGNING.md)。
+- 本分支**没有**提交 APK；构建产物在 `app/build/outputs/apk/release/`。
+- 切换统一签名后，旧签名版本不能直接覆盖安装。
+
+## 目录
+
+- `app/`：Android Kotlin/Compose 客户端、AIDL、TOTP 门户、策略。
+- `datapath/`：Go gVisor TUN 数据面（TCP/UDP 转发、BPF 映射、门户鉴权）。
+- `recovery/`：1.2.7/1.2.8 APK 反编译与 1.2.8 Apktool 解码。
+- `tools/`：DSH 统一签名密钥。
+
+## 许可
+
+基于 Shizzi（MIT）；见 [`LICENSE`](LICENSE) 与 `recovery/`。

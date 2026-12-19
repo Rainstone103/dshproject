@@ -1,0 +1,48 @@
+package dev.shizzi;
+
+import g2.C0568m;
+import g2.InterfaceC0578x;
+import s0.AbstractC0981c;
+/* renamed from: dev.shizzi.x3  reason: case insensitive filesystem */
+/* loaded from: classes.dex */
+public final class C0530x3 extends O1.i implements V1.e {
+
+    /* renamed from: h  reason: collision with root package name */
+    public int f5890h;
+
+    /* renamed from: i  reason: collision with root package name */
+    public final /* synthetic */ C0568m f5891i;
+
+    /* JADX WARN: 'super' call moved to the top of the method (can break code semantics) */
+    public C0530x3(M1.c cVar, C0568m c0568m) {
+        super(2, cVar);
+        this.f5891i = c0568m;
+    }
+
+    @Override // V1.e
+    public final Object g(Object obj, Object obj2) {
+        return ((C0530x3) n((M1.c) obj2, (InterfaceC0578x) obj)).q(I1.n.f1593a);
+    }
+
+    @Override // O1.a
+    public final M1.c n(M1.c cVar, Object obj) {
+        return new C0530x3(cVar, this.f5891i);
+    }
+
+    @Override // O1.a
+    public final Object q(Object obj) {
+        N1.a aVar = N1.a.f2822d;
+        int i3 = this.f5890h;
+        if (i3 != 0) {
+            if (i3 == 1) {
+                AbstractC0981c.j0(obj);
+                return obj;
+            }
+            throw new IllegalStateException("call to 'resume' before 'invoke' with coroutine");
+        }
+        AbstractC0981c.j0(obj);
+        this.f5890h = 1;
+        Object g02 = this.f5891i.g0(this);
+        return g02 == aVar ? aVar : g02;
+    }
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="copy_lines">
+        <item quantity="other">%d SATIRI KOPYALA</item>
+        <item quantity="one">%d SATIRI KOPYALA</item>
+    </plurals>
+    <plurals name="notification_device_count">
+        <item quantity="other">%d cihaz</item>
+        <item quantity="one">%d cihaz</item>
+    </plurals>
+    <plurals name="notification_wired_grace">
+        <item quantity="other">Paylaşımın sürmesi için %1$d dakika içinde bir kablo bağlayın</item>
+        <item quantity="one">Paylaşımın sürmesi için %1$d dakika içinde bir kablo bağlayın</item>
+    </plurals>
+    <plurals name="tile_device_count">
+        <item quantity="other">%1$d cihaz · %2$s</item>
+        <item quantity="one">%1$d cihaz · %2$s</item>
+    </plurals>
+</resources>

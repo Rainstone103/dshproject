@@ -1,0 +1,14 @@
+package android.support.v4.app;
+
+import G1.b;
+import androidx.core.app.RemoteActionCompat;
+/* loaded from: /root/workspace/hotspot/dsh-upgrade-apk/build/apk/classes.dex */
+public final class RemoteActionCompatParcelizer extends androidx.core.app.RemoteActionCompatParcelizer {
+    public static RemoteActionCompat read(b bVar) {
+        return androidx.core.app.RemoteActionCompatParcelizer.read(bVar);
+    }
+
+    public static void write(RemoteActionCompat remoteActionCompat, b bVar) {
+        androidx.core.app.RemoteActionCompatParcelizer.write(remoteActionCompat, bVar);
+    }
+}

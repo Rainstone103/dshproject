@@ -1,0 +1,19 @@
+package dev.shizzi;
+/* loaded from: classes.dex */
+public final class B1 implements C1 {
+
+    /* renamed from: a  reason: collision with root package name */
+    public static final B1 f4979a = new Object();
+
+    public final boolean equals(Object obj) {
+        return this == obj || (obj instanceof B1);
+    }
+
+    public final int hashCode() {
+        return 1260185927;
+    }
+
+    public final String toString() {
+        return "WaitExpired";
+    }
+}
