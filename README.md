@@ -19,6 +19,7 @@
 | [renew-randomcheckname](../../tree/renew-randomcheckname) | 随机点名 | 课堂随机点名工具 |
 | [xiaoheiheminigames](../../tree/xiaoheiheminigames) | 小黑盒小游戏 | 小游戏合集 |
 | [English-Wordgame-rainstone103](../../tree/English-Wordgame-rainstone103) | 英语单词游戏 | 前端 + 后端 + API |
+| [Prohotpot-for-Android](../../tree/Prohotpot-for-Android) | **热点共享** | 仅 Shizuku 的热点共享/网关，支持网页验证、名单、限额和 VPN 共享 |
 
 ---
 
