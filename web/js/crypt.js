@@ -159,6 +159,13 @@ function renderCrypt(){
           '<button class="btn" id="cryptSwap" style="flex:1">结果填回输入</button>' +
         '</div>' +
       '</div>' +
+      '<div class="section-label" style="margin-top:18px">文件模式</div>' +
+      '<p class="small muted" style="margin:4px 4px 10px;line-height:1.6">选择任意二进制文件，生成同名的 .rle 文件；也可以把 .rle 还原成原文件。</p>' +
+      '<div class="row" style="gap:8px">' +
+        '<button class="btn" id="rleEncode" style="flex:1">二进制 → .rle</button>' +
+        '<button class="btn" id="rleDecode" style="flex:1">.rle → 二进制</button>' +
+      '</div>' +
+      '<div id="rleStatus" class="small muted" style="margin:8px 4px 0;min-height:18px;line-height:1.5"></div>' +
       '<div style="height:24px"></div>' +
     '</div>' +
   '</div>';
@@ -229,6 +236,37 @@ function renderCrypt(){
     setDir(dir === 'encode' ? 'decode' : 'encode');
     input.focus();
   };
+  let rleBusy = false;
+  function setRleBusy(busy){
+    rleBusy = busy;
+    const a = $('#rleEncode'), b = $('#rleDecode');
+    if (a) a.disabled = busy;
+    if (b) b.disabled = busy;
+  }
+  function rleStart(decode){
+    if (rleBusy) return;
+    if (!(NATIVE && (decode ? NATIVE.decodeRleFile : NATIVE.encodeBinaryRle))){
+      $('#rleStatus').textContent = '当前环境不支持文件转换';
+      return;
+    }
+    setRleBusy(true);
+    $('#rleStatus').textContent = decode ? '正在读取 .rle 文件…' : '正在读取二进制文件…';
+    try {
+      if (decode) NATIVE.decodeRleFile(); else NATIVE.encodeBinaryRle();
+    } catch (e) {
+      setRleBusy(false);
+      $('#rleStatus').textContent = '启动文件选择失败';
+    }
+  }
+  $('#rleEncode').onclick = function(){ rleStart(false); };
+  $('#rleDecode').onclick = function(){ rleStart(true); };
+  window.__onRleFile = function(ok, msg){
+    setRleBusy(false);
+    const st = $('#rleStatus');
+    if (st) st.textContent = msg || (ok ? '完成' : '失败');
+    toast(msg || (ok ? '完成' : '失败'));
+  };
+
   app.onclick = function(e){
     if (e.target.closest('[data-action="back"]')) back();
   };

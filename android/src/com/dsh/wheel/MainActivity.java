@@ -74,6 +74,9 @@ public class MainActivity extends Activity {
     private static final int REQ_AUDIO = 1004;
     private static final int REQ_LOCATION = 1005;
     private static final int REQ_TTS_REPLACE = 1006;
+    private static final int REQ_RLE_PICK = 1007;
+    private static final int REQ_RLE_SAVE = 1008;
+    private static final long MAX_RLE_BYTES = 64L * 1024 * 1024;
     private static final String FONT_HOST = "wheel.local";
     private static final long MAX_FONT_BYTES = 64L * 1024 * 1024;
     private static final long MAX_AUDIO_BYTES = 30L * 1024 * 1024;
@@ -111,6 +114,10 @@ public class MainActivity extends Activity {
     private PendingSpeech pendingSpeech;
     private String pendingLocationCb;
     private String pendingTtsReplacePath;
+    private boolean rleDecodePick = false;
+    private byte[] pendingRleData;
+    private String pendingRleName;
+    private String pendingRleMime;
     private boolean locationRequesting = false;
 
     private static final class PendingSpeech {
@@ -236,6 +243,134 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) {}
         try { if (prefs != null) prefs.edit().remove("font_name").apply(); } catch (Exception ignored) {}
+    }
+
+    private static final String RLE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz~@#";
+    private static final int RLE_MAX_RUN = 529;
+
+    private static int rleCharValue(char c) {
+        if (c >= 'A' && c <= 'Z') return c - 'A' + 1;
+        if (c >= 'a' && c <= 'z') return c - 'a' + 27;
+        if (c == '~') return 53;
+        if (c == '@') return 54;
+        if (c == '#') return 55;
+        return -1;
+    }
+
+    private static void rleWriteToken(ByteArrayOutputStream out, int n) throws IOException {
+        if (n < 0) throw new IOException("连续段长度无效");
+        if (n == 0) { out.write('0'); return; }
+        int q = n / 10, r = n % 10;
+        if (q == 0) { out.write(('0' + r)); return; }
+        if (q > RLE_ALPHABET.length()) throw new IOException("连续段太长");
+        out.write(RLE_ALPHABET.charAt(q - 1));
+        out.write(('0' + r));
+    }
+
+    private static void rleWriteRun(ByteArrayOutputStream out, int n) throws IOException {
+        while (n > RLE_MAX_RUN) {
+            rleWriteToken(out, RLE_MAX_RUN);
+            rleWriteToken(out, 0);
+            n -= RLE_MAX_RUN;
+        }
+        rleWriteToken(out, n);
+    }
+
+    private static byte[] rleEncode(byte[] data) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int currentBit = 1;
+        int run = 0;
+        for (byte value : data) {
+            for (int shift = 7; shift >= 0; shift--) {
+                int bit = (value >> shift) & 1;
+                if (bit == currentBit) {
+                    run++;
+                } else {
+                    rleWriteRun(out, run);
+                    currentBit = 1 - currentBit;
+                    run = 1;
+                }
+            }
+        }
+        if (data.length > 0) rleWriteRun(out, run);
+        return out.toByteArray();
+    }
+
+    private static byte[] rleDecode(byte[] data) throws IOException {
+        String s = new String(data, StandardCharsets.UTF_8);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int bit = 1;
+        int currentByte = 0;
+        int bitPos = 0;
+        int i = 0;
+        while (i < s.length()) {
+            char ch = s.charAt(i);
+            if (ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t') { i++; continue; }
+            int n;
+            if (ch >= '0' && ch <= '9') {
+                n = ch - '0';
+                i++;
+            } else {
+                int q = rleCharValue(ch);
+                if (q <= 0) throw new IOException("无法识别的编码字符：" + ch);
+                if (i + 1 >= s.length() || s.charAt(i + 1) < '0' || s.charAt(i + 1) > '9') {
+                    throw new IOException("字符 " + ch + " 后面需要跟一个数字");
+                }
+                n = q * 10 + (s.charAt(i + 1) - '0');
+                i += 2;
+            }
+            for (int k = 0; k < n; k++) {
+                if (bit == 1) currentByte |= (1 << (7 - bitPos));
+                bitPos++;
+                if (bitPos == 8) {
+                    out.write(currentByte);
+                    currentByte = 0;
+                    bitPos = 0;
+                }
+            }
+            bit = 1 - bit;
+        }
+        if (bitPos != 0) throw new IOException("二进制长度不是 8 的倍数，无法还原文件");
+        return out.toByteArray();
+    }
+
+    private static String rleOutputName(String name, boolean decode) {
+        String n = (name == null || name.trim().isEmpty()) ? "file" : name.trim();
+        if (decode) {
+            if (n.toLowerCase(Locale.ROOT).endsWith(".rle")) return n.substring(0, n.length() - 4);
+            return n + ".bin";
+        }
+        return n + ".rle";
+    }
+
+    private void startRlePick(final boolean decode) {
+        ui.post(() -> {
+            if (pendingRleData != null) { eval("window.__onRleFile&&window.__onRleFile(false,'正在处理中');"); return; }
+            rleDecodePick = decode;
+            try {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                startActivityForResult(i, REQ_RLE_PICK);
+            } catch (Exception e) {
+                eval("window.__onRleFile&&window.__onRleFile(false,'没有可用的文件选择器');");
+            }
+        });
+    }
+
+    private void launchRleSave() {
+        try {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType(pendingRleMime == null ? "application/octet-stream" : pendingRleMime);
+            i.putExtra(Intent.EXTRA_TITLE, pendingRleName == null ? "output.rle" : pendingRleName);
+            startActivityForResult(i, REQ_RLE_SAVE);
+        } catch (Exception e) {
+            pendingRleData = null;
+            pendingRleName = null;
+            pendingRleMime = null;
+            eval("window.__onRleFile&&window.__onRleFile(false,'无法打开保存位置');");
+        }
     }
 
     @Override
@@ -1964,6 +2099,63 @@ public class MainActivity extends Activity {
             }).start();
             return;
         }
+        if (requestCode == REQ_RLE_PICK) {
+            final boolean decode = rleDecodePick;
+            rleDecodePick = false;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+                eval("window.__onRleFile&&window.__onRleFile(false,'已取消');");
+                return;
+            }
+            final Uri uri = data.getData();
+            final String name = displayName(uri);
+            new Thread(() -> {
+                try {
+                    byte[] input;
+                    try (InputStream in = getContentResolver().openInputStream(uri)) {
+                        if (in == null) throw new IOException("无法读取文件");
+                        input = readAll(in);
+                    }
+                    if (input.length > MAX_RLE_BYTES) throw new IOException("文件超过 64MB");
+                    byte[] out = decode ? rleDecode(input) : rleEncode(input);
+                    pendingRleData = out;
+                    pendingRleName = rleOutputName(name, decode);
+                    pendingRleMime = decode ? "application/octet-stream" : "text/plain";
+                    ui.post(() -> launchRleSave());
+                } catch (Exception e) {
+                    pendingRleData = null;
+                    pendingRleName = null;
+                    pendingRleMime = null;
+                    eval("window.__onRleFile&&window.__onRleFile(false," + JSONObject.quote(friendlyMessage(e)) + ");");
+                }
+            }).start();
+            return;
+        }
+        if (requestCode == REQ_RLE_SAVE) {
+            final byte[] bytes = pendingRleData;
+            final String name = pendingRleName;
+            pendingRleData = null;
+            pendingRleName = null;
+            final String mime = pendingRleMime;
+            pendingRleMime = null;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null || bytes == null) {
+                eval("window.__onRleFile&&window.__onRleFile(false,'已取消');");
+                return;
+            }
+            final Uri uri = data.getData();
+            new Thread(() -> {
+                boolean ok = false;
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    if (out != null) {
+                        out.write(bytes);
+                        out.flush();
+                        ok = true;
+                    }
+                } catch (Exception ignored) {}
+                final boolean result = ok;
+                eval("window.__onRleFile&&window.__onRleFile(" + result + "," + JSONObject.quote(ok ? "已保存：" + name : "保存失败") + ");");
+            }).start();
+            return;
+        }
         if (requestCode == REQ_IMPORT) {
             if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
             final Uri uri = data.getData();
@@ -2223,7 +2415,7 @@ public class MainActivity extends Activity {
         public boolean isChineseLocale() { return "zh".equals(Locale.getDefault().getLanguage()); }
 
         @JavascriptInterface
-        public String appVersion() { return "0.2.8.20"; }
+        public String appVersion() { return "0.2.8.21"; }
 
         @JavascriptInterface
         public String loadData() {
@@ -2300,6 +2492,12 @@ public class MainActivity extends Activity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public void encodeBinaryRle() { startRlePick(false); }
+
+        @JavascriptInterface
+        public void decodeRleFile() { startRlePick(true); }
 
         @JavascriptInterface
         public void exportFile(String name, String text) {
