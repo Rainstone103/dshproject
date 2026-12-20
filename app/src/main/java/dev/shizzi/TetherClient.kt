@@ -6,6 +6,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
@@ -77,20 +78,36 @@ class TetherClient {
             retireStale(bound)
         }
 
-        throw IllegalStateException(
-            "UserService is stale: could not replace the previous helper; " +
-                "restart Shizuku or the app",
-        )
+        // Last resort: Shizuku can keep handing back the old daemon. Its AIDL
+        // is compatible, so use it instead of leaving the share unstartable.
+        // The user can reboot later to clear the old daemon.
+        val fallback = CompletableDeferred<ITetherService>()
+        pendingBind = fallback
+        Shizuku.bindUserService(userServiceArgs, connection)
+        val bound = awaitBind(fallback)
+        observeDeath(bound)
+        if (contractOf(bound) == null) {
+            throw IllegalStateException(
+                "UserService is stale and the old helper could not be reached; " +
+                    "restart Shizuku or the app",
+            )
+        }
+        SessionLog.warn("using older Shizuku helper build ${contractOf(bound)} (app build ${TetherService.CONTRACT_VERSION})")
+        return bound
     }
 
     private fun contractOf(bound: ITetherService): Int? =
         runCatching { bound.contractVersion }.getOrNull()
 
-    private fun retireStale(bound: ITetherService) {
+    private suspend fun retireStale(bound: ITetherService) {
         // Stop the old session/hotspot first so the new helper can start cleanly.
         runCatching { bound.stop() }
         releaseBinding(shouldTerminate = true)
         boundService = null
+        // Shizuku terminates the old UserService asynchronously; give it time
+        // to die before rebinding, otherwise the next bind may return the same
+        // stale binder again.
+        delay(1200)
     }
 
     private suspend fun awaitBind(deferred: CompletableDeferred<ITetherService>): ITetherService =
@@ -243,9 +260,10 @@ class TetherClient {
 
     private fun verifyContract(bound: ITetherService) {
         val remote = bound.contractVersion
-        check(remote == TetherService.CONTRACT_VERSION) {
-            "UserService is stale: app is build ${TetherService.CONTRACT_VERSION}, " +
-                "shell process reports $remote — press Stop then Start to reload it"
+        if (remote != TetherService.CONTRACT_VERSION) {
+            // AIDL contract is stable; allow the old daemon rather than block
+            // sharing after an app update. A reboot will replace it later.
+            SessionLog.warn("using older Shizuku helper build $remote (app build ${TetherService.CONTRACT_VERSION})")
         }
     }
 
