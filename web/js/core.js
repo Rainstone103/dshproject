@@ -2,7 +2,7 @@
 'use strict';
 
 const NATIVE = (typeof window.Android !== 'undefined' && window.Android) ? window.Android : null;
-const APP_VERSION = '0.2.8.16';
+const APP_VERSION = '0.2.8.17';
 const DB_KEY = 'wheelapp.db.v2';
 const PALETTE = ['#E8544A','#F08A3C','#F2C94C','#8CC152','#35BFA3','#2FA8DA','#4C7FE0','#6C63CE','#A45FCB','#D95AA0','#E05A6B','#B7CE3D'];
 const SYSTEM_FONT = '-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Noto Sans SC","Source Han Sans SC",system-ui,sans-serif';
@@ -276,6 +276,7 @@ function render(){
   else if (NAV.page === 'history') renderHistory();
   else if (NAV.page === 'ttsfiles') renderTtsFiles();
   else if (NAV.page === 'aitrans') renderAiTrans();
+  else if (NAV.page === 'crypt') renderCrypt();
   else if (NAV.page === 'games') renderGames();
   else if (NAV.page === 'fingertip') renderFingertip();
   else if (NAV.page === 'dice') renderDice();
@@ -361,7 +362,7 @@ function back(){
     else if (NAV.page === 'fingertip' || NAV.page === 'dice') go('games');
     else if (NAV.page === 'games') go('home');
     else if (NAV.page === 'ttsfiles') go('settings');
-    else if (NAV.page === 'aitrans') go('games');
+    else if (NAV.page === 'aitrans' || NAV.page === 'crypt') go('games');
     else if (NAV.page === 'voices') go('settings');
     else if (NAV.page === 'settings' || NAV.page === 'categories') {
       const origin = NAV.origin;

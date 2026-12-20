@@ -24,6 +24,10 @@ function renderGames(){
           '<span class="game-icon">' + ICON.spark + '</span>' +
           '<span class="grow"><span class="game-title">AI 翻译器</span><span class="game-sub">8 种 AI 话风；本地或 LLM API</span></span>' +
           ICON.chevRight + '</button>' +
+        '<button class="game-card" data-game="crypt">' +
+          '<span class="game-icon">' + ICON.shuffle + '</span>' +
+          '<span class="grow"><span class="game-title">密码编译器</span><span class="game-sub">双重 UTF-8 → 16进制字符串，可逆加解密</span></span>' +
+          ICON.chevRight + '</button>' +
       '</div>' +
     '</div>' +
   '</div>';
@@ -36,6 +40,7 @@ function renderGames(){
     if (g === 'fingertip') go('fingertip');
     else if (g === 'dice') go('dice');
     else if (g === 'aitrans') go('aitrans');
+    else if (g === 'crypt') go('crypt');
   };
 }
 
