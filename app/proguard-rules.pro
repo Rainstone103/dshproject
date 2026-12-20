@@ -18,3 +18,13 @@
 
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# The reconstructed Go AAR is consumed as program classes. Preserve every
+# Java wrapper member the JNI library reflects on, plus the R8-merged helper
+# referenced by go.Seq error paths.
+-keep class go.** { *; }
+-keep class datapath.** { *; }
+-keep class A1.** { *; }
+-keepnames class go.** { *; }
+-dontwarn go.**
+-dontwarn datapath.**
