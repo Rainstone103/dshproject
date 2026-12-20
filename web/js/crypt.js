@@ -97,7 +97,7 @@ function cryptRunEncode(text){
   return cryptRunEncodeBinary(cryptTextToBits(text));
 }
 
-function cryptRunDecode(code){
+function cryptRunDecodeBits(code){
   let s = String(code || '').replace(/\s+/g, '');
   if (!s) throw new Error('请输入轮转迭代编码');
   let bit = '1';
@@ -119,6 +119,11 @@ function cryptRunDecode(code){
     bits += bit.repeat(n);
     bit = bit === '0' ? '1' : '0';
   }
+  return bits;
+}
+
+function cryptRunDecode(code){
+  const bits = cryptRunDecodeBits(code);
   if (bits.length % 8 !== 0) throw new Error('二进制长度不是 8 的倍数，无法还原 UTF-8');
   const bytes = new Uint8Array(bits.length / 8);
   for (let k = 0; k < bytes.length; k++){
@@ -131,6 +136,129 @@ function cryptRunDecode(code){
   }
 }
 
+function cryptQrMatrixFromObject(qr){
+  const n = qr.getModuleCount();
+  const matrix = [];
+  for (let r = 0; r < n; r++){
+    const row = [];
+    for (let c = 0; c < n; c++) row.push(qr.isDark(r, c) ? 1 : 0);
+    matrix.push(row);
+  }
+  return matrix;
+}
+
+function cryptQrFromText(text){
+  if (typeof qrcode !== 'function') throw new Error('QR 组件没有加载');
+  if (qrcode.stringToBytesFuncs && qrcode.stringToBytesFuncs['UTF-8']) {
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+  }
+  const qr = qrcode(0, 'L');
+  qr.addData(String(text), 'Byte');
+  qr.make();
+  return cryptQrMatrixFromObject(qr);
+}
+
+function cryptQrFromBytes(bytes){
+  if (typeof qrcode !== 'function') throw new Error('QR 组件没有加载');
+  if (bytes.length > 2953) throw new Error('文件太大：7% 容错 QR 的原始字节上限约 2953 字节');
+  const old = qrcode.stringToBytes;
+  qrcode.stringToBytes = function(s){
+    const out = [];
+    for (let i = 0; i < s.length; i++) out.push(s.charCodeAt(i) & 0xff);
+    return out;
+  };
+  try {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const qr = qrcode(0, 'L');
+    qr.addData(bin, 'Byte');
+    qr.make();
+    return cryptQrMatrixFromObject(qr);
+  } finally {
+    qrcode.stringToBytes = old;
+  }
+}
+
+function cryptQrBits(matrix){
+  let bits = '';
+  for (let r = 0; r < matrix.length; r++){
+    for (let c = 0; c < matrix[r].length; c++) bits += matrix[r][c] ? '1' : '0';
+  }
+  return bits;
+}
+
+function cryptQrMatrixFromBits(bits){
+  const n = Math.floor(Math.sqrt(bits.length));
+  if (!n || n * n !== bits.length) throw new Error('QR 位图长度不是完全平方数');
+  const matrix = [];
+  for (let r = 0; r < n; r++){
+    const row = [];
+    for (let c = 0; c < n; c++) row.push(bits[r * n + c] === '1' ? 1 : 0);
+    matrix.push(row);
+  }
+  return matrix;
+}
+
+function cryptQrDraw(matrix, canvas){
+  if (!matrix || !canvas) return;
+  const quiet = 4;
+  const scale = Math.max(2, Math.floor(300 / (matrix.length + quiet * 2)));
+  const size = (matrix.length + quiet * 2) * scale;
+  canvas.width = size;
+  canvas.height = size;
+  canvas.style.width = Math.min(300, size) + 'px';
+  canvas.style.height = Math.min(300, size) + 'px';
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#000';
+  for (let r = 0; r < matrix.length; r++){
+    for (let c = 0; c < matrix[r].length; c++){
+      if (matrix[r][c]) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+    }
+  }
+}
+
+function cryptQrDecode(matrix){
+  if (typeof jsQR !== 'function') throw new Error('QR 解码组件没有加载');
+  const quiet = 4, scale = 4;
+  const size = (matrix.length + quiet * 2) * scale;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('无法创建 QR 解码画布');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#000';
+  for (let r = 0; r < matrix.length; r++){
+    for (let c = 0; c < matrix[r].length; c++){
+      if (matrix[r][c]) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+    }
+  }
+  const img = ctx.getImageData(0, 0, size, size);
+  const res = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+  if (!res) throw new Error('没有识别出 QR 码');
+  return res;
+}
+
+function cryptQrPayloadText(res){
+  const raw = res && res.binaryData;
+  const bytes = raw ? (raw instanceof Uint8Array ? raw : new Uint8Array(raw)) : null;
+  if (bytes){
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (e) {
+      let hex = '';
+      for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, '0');
+      return '（二进制内容，' + bytes.length + ' 字节）\n' + hex;
+    }
+  }
+  return res && res.data ? res.data : '';
+}
+
+
 function renderCrypt(){
   const app = $('#app');
   app.innerHTML =
@@ -140,20 +268,23 @@ function renderCrypt(){
       '<div style="font-size:20px;font-weight:800">密码编译器</div>' +
     '</div>' +
     '<div class="form-page">' +
-      '<p class="small muted" style="margin:4px 4px 12px;line-height:1.6">支持可逆加解密。轮转迭代：UTF-8 → 二进制，从 1 的个数开始交替计数；A1 这类组合算一个字段。</p>' +
+      '<p class="small muted" style="margin:4px 4px 12px;line-height:1.6">支持可逆加解密。轮转迭代：UTF-8 → 二进制，从 1 的个数开始交替计数；A1 这类组合算一个字段。QR 模式支持文字或 ≤2953 字节的文件。</p>' +
       '<div class="field"><label>模式</label><select id="cryptMode"><option value="double">双重 UTF-8 → 16进制字符串</option>' +
-      '<option value="run">UTF-8 → 二进制 → 轮转迭代</option></select></div>' +
+      '<option value="run">UTF-8 → 二进制 → 轮转迭代</option>' +
+      '<option value="qr">文字/文件 → QR码（7%容错）→ 轮转迭代</option></select></div>' +
       '<div class="segmented" id="cryptDir" style="margin-top:10px">' +
         '<button data-dir="encode" class="on">加密 / 编码</button>' +
         '<button data-dir="decode">解密 / 解码</button>' +
       '</div>' +
       '<div class="section-label" style="margin-top:12px">输入</div>' +
       '<textarea id="cryptInput" class="ai-input" style="min-height:140px" spellcheck="false" placeholder="输入原文，或输入16进制字符串"></textarea>' +
+      '<div id="qrFileBox" style="display:none;margin-top:10px"><button class="btn block" id="qrFile">选择文件生成 QR</button><div id="qrFileName" class="small muted" style="margin:6px 2px 0;line-height:1.5"></div></div>' +
       '<button class="btn primary block" id="cryptGo" style="height:54px;margin-top:12px">开始编译</button>' +
       '<div id="cryptError" class="ai-error"></div>' +
       '<div id="cryptOutWrap" style="display:none">' +
         '<div class="section-label">结果</div>' +
         '<div class="ai-output" id="cryptOutput"></div>' +
+        '<div id="cryptQrWrap" style="display:none;margin-top:10px"><div class="section-label">QR码</div><canvas id="cryptQrCanvas" style="max-width:100%;image-rendering:pixelated;border-radius:8px"></canvas></div>' +
         '<div class="row" style="gap:8px;margin-top:8px">' +
           '<button class="btn" id="cryptCopy" style="flex:1">复制</button>' +
           '<button class="btn" id="cryptSwap" style="flex:1">结果填回输入</button>' +
@@ -176,6 +307,8 @@ function renderCrypt(){
   const output = $('#cryptOutput');
   const wrap = $('#cryptOutWrap');
   const err = $('#cryptError');
+  const qrCanvas = $('#cryptQrCanvas');
+  const qrWrap = $('#cryptQrWrap');
 
   function showError(msg){
     err.textContent = msg || '';
@@ -186,9 +319,20 @@ function renderCrypt(){
     wrap.style.display = text ? 'block' : 'none';
     showError('');
   }
+  function showQr(matrix){
+    if (!matrix) { qrWrap.style.display = 'none'; return; }
+    cryptQrDraw(matrix, qrCanvas);
+    qrWrap.style.display = 'block';
+  }
+  function updateQrFileBox(){
+    const box = $('#qrFileBox');
+    if (box) box.style.display = (mode === 'qr' && dir === 'encode') ? 'block' : 'none';
+  }
   function setDir(next){
     dir = next === 'decode' ? 'decode' : 'encode';
     $$('#cryptDir [data-dir]').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-dir') === dir); });
+    updateQrFileBox();
+    showQr(null);
   }
   $('#cryptDir').addEventListener('click', function(e){
     const b = e.target.closest('[data-dir]');
@@ -197,18 +341,37 @@ function renderCrypt(){
   });
   $('#cryptMode').addEventListener('change', function(e){
     mode = e.target.value;
+    updateQrFileBox();
+    showQr(null);
   });
+  updateQrFileBox();
 
   function run(){
     const text = input.value;
-    if (!text){ showError('请输入内容'); wrap.style.display = 'none'; return; }
+    if (!text){ showError('请输入内容'); wrap.style.display = 'none'; showQr(null); return; }
     try {
+      if (mode === 'qr'){
+        if (dir === 'decode'){
+          const bits = cryptRunDecodeBits(text);
+          const matrix = cryptQrMatrixFromBits(bits);
+          const res = cryptQrDecode(matrix);
+          showOutput(cryptQrPayloadText(res));
+          showQr(matrix);
+        } else {
+          const matrix = cryptQrFromText(text);
+          showOutput(cryptRunEncodeBinary(cryptQrBits(matrix)));
+          showQr(matrix);
+        }
+        return;
+      }
       let result;
       if (mode === 'run') result = dir === 'decode' ? cryptRunDecode(text) : cryptRunEncode(text);
       else result = dir === 'decode' ? cryptDoubleDecode(text) : cryptDoubleEncode(text);
       showOutput(result);
+      showQr(null);
     } catch (e) {
       wrap.style.display = 'none';
+      showQr(null);
       showError(e && e.message ? e.message : '转换失败');
     }
   }
@@ -265,6 +428,41 @@ function renderCrypt(){
     const st = $('#rleStatus');
     if (st) st.textContent = msg || (ok ? '完成' : '失败');
     toast(msg || (ok ? '完成' : '失败'));
+  };
+  let qrFileBusy = false;
+  function setQrFileBusy(busy){
+    qrFileBusy = busy;
+    const b = $('#qrFile');
+    if (b) b.disabled = busy;
+  }
+  $('#qrFile').onclick = function(){
+    if (qrFileBusy) return;
+    if (!(NATIVE && NATIVE.pickQrFile)){
+      $('#qrFileName').textContent = '当前环境不支持文件选择';
+      return;
+    }
+    setQrFileBusy(true);
+    $('#qrFileName').textContent = '正在选择文件…';
+    try { NATIVE.pickQrFile(); } catch (e) { setQrFileBusy(false); $('#qrFileName').textContent = '启动文件选择失败'; }
+  };
+  window.__onQrFile = function(ok, name, b64){
+    setQrFileBusy(false);
+    const st = $('#qrFileName');
+    if (!ok){ if (st) st.textContent = name || '失败'; return; }
+    try {
+      const raw = atob(b64 || '');
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      const matrix = cryptQrFromBytes(bytes);
+      showOutput(cryptRunEncodeBinary(cryptQrBits(matrix)));
+      showQr(matrix);
+      if (st) st.textContent = '文件：' + (name || '未命名') + '（' + bytes.length + ' 字节）';
+      showError('');
+    } catch (e) {
+      wrap.style.display = 'none';
+      showQr(null);
+      if (st) st.textContent = e && e.message ? e.message : '生成失败';
+    }
   };
 
   app.onclick = function(e){

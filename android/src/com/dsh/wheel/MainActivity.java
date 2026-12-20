@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
     private static final int REQ_TTS_REPLACE = 1006;
     private static final int REQ_RLE_PICK = 1007;
     private static final int REQ_RLE_SAVE = 1008;
+    private static final int REQ_QR_FILE = 1009;
     private static final long MAX_RLE_BYTES = 64L * 1024 * 1024;
     private static final String FONT_HOST = "wheel.local";
     private static final long MAX_FONT_BYTES = 64L * 1024 * 1024;
@@ -2099,6 +2100,29 @@ public class MainActivity extends Activity {
             }).start();
             return;
         }
+        if (requestCode == REQ_QR_FILE) {
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+                eval("window.__onQrFile&&window.__onQrFile(false,'已取消','');");
+                return;
+            }
+            final Uri uri = data.getData();
+            final String name = displayName(uri);
+            new Thread(() -> {
+                try {
+                    byte[] bytes;
+                    try (InputStream in = getContentResolver().openInputStream(uri)) {
+                        if (in == null) throw new IOException("无法读取文件");
+                        bytes = readAll(in);
+                    }
+                    if (bytes.length > 2953) throw new IOException("文件太大：7% 容错 QR 最多约 2953 字节");
+                    String b64 = Base64.encodeToString(bytes, Base64.NO_WRAP);
+                    eval("window.__onQrFile&&window.__onQrFile(true," + JSONObject.quote(name) + "," + JSONObject.quote(b64) + ");");
+                } catch (Exception e) {
+                    eval("window.__onQrFile&&window.__onQrFile(false," + JSONObject.quote(friendlyMessage(e)) + ",'');");
+                }
+            }).start();
+            return;
+        }
         if (requestCode == REQ_RLE_PICK) {
             final boolean decode = rleDecodePick;
             rleDecodePick = false;
@@ -2415,7 +2439,7 @@ public class MainActivity extends Activity {
         public boolean isChineseLocale() { return "zh".equals(Locale.getDefault().getLanguage()); }
 
         @JavascriptInterface
-        public String appVersion() { return "0.2.8.21"; }
+        public String appVersion() { return "0.2.8.22"; }
 
         @JavascriptInterface
         public String loadData() {
@@ -2489,6 +2513,20 @@ public class MainActivity extends Activity {
                     startActivityForResult(i, REQ_IMPORT);
                 } catch (Exception e) {
                     Toast.makeText(MainActivity.this, "没有可用的文件选择器", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void pickQrFile() {
+            ui.post(() -> {
+                try {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    startActivityForResult(i, REQ_QR_FILE);
+                } catch (Exception e) {
+                    eval("window.__onQrFile&&window.__onQrFile(false,'没有可用的文件选择器','');");
                 }
             });
         }
