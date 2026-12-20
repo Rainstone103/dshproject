@@ -62,3 +62,7 @@ cd ..
 - 1.2.9 修复存档存储到 `Android/data`；当前 1.2.7 旧签名安装包不能直接覆盖升级到新统一签名。
 - 1.2.12 只在主 App 进程初始化 AppStorage/DataStore，helper 日志回退到 `/data/local/tmp`。
 - 1.2.13 补齐 Go AAR 的 R8 consumer 保留规则（`go.**`、`datapath.**`、`A1.**`），修复 `Datapath.start` 的 JNI 崩溃。
+
+## 验证记录
+
+- 2026-12-20：1.2.13 在 OPPO PJG110 / Android 14 上，第三方 VPN 全局模式共享成功，Windows 客户端可以访问 YouTube。确认 R8 保留 `go.**`/`datapath.**`/`A1.**` 解决了 JNI 崩溃。
