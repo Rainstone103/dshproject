@@ -19,7 +19,7 @@ object SessionLog {
 
     private const val TAG = "SessionLog"
 
-    const val SHELL_PATH = "/sdcard/Android/data/com.dsh.hotspot/files/shizzi.log"
+    const val SHELL_PATH = "/data/local/tmp/shizzi.log"
 
     private const val MAX_BYTES = 1_000_000L
     private const val KEEP_BYTES = 500_000L

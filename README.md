@@ -7,7 +7,7 @@
 
 ## 当前源码状态
 
-- 本分支根目录是 **1.2.11** 的 Kotlin + Gradle 源码（versionCode 14，基于 1.2.7 恢复源码加 Android/data 存储改动）。
+- 本分支根目录是 **1.2.12** 的 Kotlin + Gradle 源码（versionCode 15，基于 1.2.7 恢复源码加 Android/data 存储改动）。
 - 这是从 DSH 会话记录回放恢复的原始工程，**不是 APK 反编译结果**；`recovery/` 里是
   1.2.7 / 1.2.8 APK 的 JADX Java 与 1.2.8 Apktool 解码。
 - APK 无法还原 Go 源码，1.2.8 的 Go 源码没有恢复；本分支的 Go 源码对应 1.2.7。
@@ -60,4 +60,4 @@ cd ..
 
 - **Go 源码未完全恢复**：`datapath/forward.go` 仍是 Shizzi 原版，Go 编译不通过；1.2.9 APK 使用的是从 1.2.7 APK 中重建的真实 Go AAR。重新打包前必须补齐 1.2.7 的 Go 转发/策略源码。
 - 1.2.9 修复存档存储到 `Android/data`；当前 1.2.7 旧签名安装包不能直接覆盖升级到新统一签名。
-- 1.2.10/1.2.11 修复应用更新后旧 Shizuku UserService 的构建号不一致：先停旧会话并终止旧 helper；1.2.11 增加终止等待、重试和旧 helper 兜底。
+- 1.2.10/1.2.11 尝试处理旧 Shizuku UserService；1.2.12 修正根因：只在主 App 进程初始化 AppStorage/DataStore，避免 shell helper 进程崩溃；helper 日志回退到 `/data/local/tmp`。

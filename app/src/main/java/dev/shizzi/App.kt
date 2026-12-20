@@ -2,6 +2,7 @@ package dev.shizzi
 
 import android.app.Application
 import android.os.Build
+import android.os.Process
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -15,12 +16,17 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        liftHiddenApiRestrictions()
+
+        // The Shizuku UserService also loads this Application class, but runs
+        // as the shell UID. It must never open the app's DataStore or the
+        // app-scoped Android/data directory. Only the main app process owns
+        // persistent settings.
+        if (Process.myUid() != applicationInfo.uid) return
 
         val storageRoot = AppStorage.initialize(this)
         SessionLog.useAppStorage(storageRoot)
         applyStoredSettings()
-
-        liftHiddenApiRestrictions()
     }
 
     private fun applyStoredSettings() {
