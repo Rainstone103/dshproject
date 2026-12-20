@@ -38,7 +38,7 @@ function cryptHexToUtf8(hex){
 
 function cryptDoubleEncode(text){
   const inner = cryptUtf8ToFormattedHex(text, true);
-  return cryptUtf8ToFormattedHex(inner, false);
+  return cryptUtf8ToFormattedHex(inner, true);
 }
 
 function cryptDoubleDecode(hex){
