@@ -7,7 +7,7 @@
 
 ## 当前源码状态
 
-- 本分支根目录是 **1.2.13** 的 Kotlin + Gradle 源码（versionCode 16，基于 1.2.7 恢复源码加 Android/data 存储改动）。
+- 本分支根目录是 **1.2.14** 的 Kotlin + Gradle 源码（versionCode 17，基于 1.2.7 恢复源码加 Android/data 存储改动）。
 - 这是从 DSH 会话记录回放恢复的原始工程，**不是 APK 反编译结果**；`recovery/` 里是
   1.2.7 / 1.2.8 APK 的 JADX Java 与 1.2.8 Apktool 解码。
 - APK 无法还原 Go 源码，1.2.8 的 Go 源码没有恢复；本分支的 Go 源码对应 1.2.7。
@@ -66,3 +66,4 @@ cd ..
 ## 验证记录
 
 - 2026-12-20：1.2.13 在 OPPO PJG110 / Android 14 上，第三方 VPN 全局模式共享成功，Windows 客户端可以访问 YouTube。确认 R8 保留 `go.**`/`datapath.**`/`A1.**` 解决了 JNI 崩溃。
+- 2026-12-20：1.2.14 修复网页验证在 IPv6 下认证后 `ERR_TOO_MANY_REDIRECTS`：BpfFlowParser 之前只解析 IPv4，Android IPv6 连接无法映射回客户端。

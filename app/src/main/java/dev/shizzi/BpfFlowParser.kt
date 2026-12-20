@@ -2,7 +2,7 @@ package dev.shizzi
 
 import org.json.JSONObject
 
-/** One IPv4 tethering flow as seen in the BPF table, with its real client. */
+/** One IPv4/IPv6 tethering flow as seen in the BPF table, with its real client. */
 data class ClientFlow(
     val proto: String,
     val natPort: Int,
@@ -29,66 +29,68 @@ data class ClientFlow(
  */
 object BpfFlowParser {
 
-    private val TUPLE = Regex("""(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})(?!\d)""")
-    private val PROTO = Regex("""(?i)(?:^|\s)(tcp|udp)(?:\s|$)""")
+    // The tethering dump is:
+    //   tcp6 [mac] 12(wlan2) [2408:...]:port -> 2(testtun0) [2001:db8::2]:port
+    //        -> [2001:4860:4860::8888]:443 [mac] 1500 0ms
+    // IPv4 looks the same without the 6 protocol suffix and brackets.
+    private val PROTO = Regex("""(?:^|\s)(tcp6|udp6|tcp|udp)(?:\s|$)""")
+    private val TUPLE = Regex(
+        """(?:\[([0-9A-Fa-f:.]+)\]|(\d{1,3}(?:\.\d{1,3}){3})|([0-9A-Fa-f:]+)):(\d{1,5})(?!\d)""",
+    )
+
+    private data class Endpoint(val address: String, val port: Int)
 
     fun parse(raw: String, gateway: String, knownClients: Set<String>): List<ClientFlow> {
-        val prefix = subnetPrefix(gateway) ?: return emptyList()
+        @Suppress("UNUSED_VARIABLE")
+        val unusedContext = gateway to knownClients
         val found = LinkedHashMap<String, ClientFlow>()
 
         raw.lineSequence().forEach { line ->
             if (!line.contains("->")) return@forEach
-            val proto = PROTO.find(line)?.groupValues?.get(1)?.lowercase() ?: return@forEach
-            val tuples = TUPLE.findAll(line).map { match ->
-                Triple(
-                    match.groupValues[1],
-                    match.groupValues[2].toIntOrNull() ?: -1,
-                    match.range.first,
-                )
-            }.toList()
-            if (tuples.size < 3) return@forEach
+            val protocol = PROTO.find(line)?.groupValues?.get(1)?.lowercase()
+                ?.removeSuffix("6") ?: return@forEach
 
-            val natIndex = tuples.indexOfFirst { it.first == HotspotPolicy.TUN_IPV4 }
-            if (natIndex < 0) return@forEach
+            val parts = line.split("->")
+            if (parts.size < 3) return@forEach
 
-            val clientIndex = when {
-                // Expected format: client -> nat -> destination.
-                natIndex == 1 -> 0
-                else -> tuples.indexOfFirst { tuple ->
-                    tuple.first != HotspotPolicy.TUN_IPV4 &&
-                        (inSubnet(tuple.first, prefix) || tuple.first in knownClients)
-                }
+            val nat = lastEndpoint(parts[1]) ?: return@forEach
+            if (nat.address != HotspotPolicy.TUN_IPV4 &&
+                nat.address != HotspotPolicy.TUN_IPV6
+            ) {
+                return@forEach
             }
-            if (clientIndex < 0 || clientIndex == natIndex) return@forEach
-            val destIndex = when {
-                natIndex == 1 && tuples.size >= 3 -> 2
-                else -> tuples.indices.lastOrNull { index ->
-                    index != clientIndex && index != natIndex
-                } ?: return@forEach
+
+            val client = lastEndpoint(parts[0]) ?: return@forEach
+            val dest = firstEndpoint(parts[2]) ?: return@forEach
+            if (client.address == HotspotPolicy.TUN_IPV4 ||
+                client.address == HotspotPolicy.TUN_IPV6 ||
+                dest.address == HotspotPolicy.TUN_IPV4 ||
+                dest.address == HotspotPolicy.TUN_IPV6
+            ) {
+                return@forEach
             }
-            if (destIndex == clientIndex || destIndex == natIndex) return@forEach
+            if (nat.port !in 1..65535 || dest.port !in 1..65535) return@forEach
 
-            val clientTuple = tuples[clientIndex]
-            val destTuple = tuples[destIndex]
-            val client = clientTuple.first
-            val natPort = tuples[natIndex].second
-            val dest = destTuple.first
-            val destPort = destTuple.second
-            if (natPort !in 1..65535 || destPort !in 1..65535) return@forEach
-
-            val flow = ClientFlow(proto, natPort, client, dest, destPort)
+            val flow = ClientFlow(protocol, nat.port, client.address, dest.address, dest.port)
             found.putIfAbsent(flow.key, flow)
         }
 
         return found.values.toList()
     }
 
-    private fun subnetPrefix(gateway: String): String? {
-        val parts = gateway.split('.')
-        if (parts.size != 4 || parts.any { it.toIntOrNull() !in 0..255 }) return null
-        return parts.take(3).joinToString(".")
-    }
+    private fun firstEndpoint(text: String): Endpoint? =
+        TUPLE.find(text)?.let(::endpointOf)
 
-    private fun inSubnet(ip: String, prefix: String): Boolean =
-        ip.startsWith("$prefix.") && ip.count { it == '.' } == 3
+    private fun lastEndpoint(text: String): Endpoint? =
+        TUPLE.findAll(text).lastOrNull()?.let(::endpointOf)
+
+    private fun endpointOf(match: MatchResult): Endpoint {
+        val bracket = match.groupValues[1]
+        val ipv4 = match.groupValues[2]
+        val ipv6 = match.groupValues[3]
+        return Endpoint(
+            address = bracket.ifEmpty { ipv4.ifEmpty { ipv6 } },
+            port = match.groupValues[4].toInt(),
+        )
+    }
 }

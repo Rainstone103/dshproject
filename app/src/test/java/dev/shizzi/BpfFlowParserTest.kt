@@ -40,4 +40,19 @@ class BpfFlowParserTest {
         val line = "tcp [aa:bb:cc:dd:ee:ff] 12(wlan2) 10.0.0.2:1234 -> 1.2.3.4:443 [02:00:00:00:00:01] 1500 1ms"
         assertTrue(BpfFlowParser.parse(line, "192.168.43.1", emptySet()).isEmpty())
     }
+    @Test
+    fun parsesIpv6TetheringBpfFlowLine() {
+        val line = "tcp6 [aa:bb:cc:dd:ee:ff] 12(wlan2) [2408:8207:1234:5678:1:2:3:4]:37321 -> " +
+            "2(testtun0) [2001:db8::2]:45678 -> [2001:4860:4860::8888]:443 [02:00:00:00:00:01] 1500 10ms"
+
+        val flows = BpfFlowParser.parse(line, "192.168.43.1", emptySet())
+
+        assertEquals(1, flows.size)
+        val flow = flows.single()
+        assertEquals("tcp", flow.proto)
+        assertEquals(45678, flow.natPort)
+        assertEquals("2408:8207:1234:5678:1:2:3:4", flow.client)
+        assertEquals("2001:4860:4860::8888", flow.dest)
+        assertEquals(443, flow.destPort)
+    }
 }
