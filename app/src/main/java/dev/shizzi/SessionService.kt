@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -39,6 +40,8 @@ class SessionService : Service() {
     private var reportTo: AutomationCommand? = null
 
     private var startJob: Job? = null
+
+    private var settingsJob: Job? = null
 
     private var generation = 0
 
@@ -72,6 +75,71 @@ class SessionService : Service() {
         super.onCreate()
         controller.onSessionLost = ::handleSessionLost
         liveService = this
+        settingsJob = scope.launch {
+            settingsStore().settings.collect { latest -> applyLiveSettings(latest) }
+        }
+    }
+
+    private suspend fun applyLiveSettings(latest: Settings) {
+        val old = activeSettings ?: return
+        if (old == latest) return
+
+        // SSID/password/source/access mode/IPv6 are applied by the Android
+        // tethering stack and require a stop/start. Keep the active snapshot's
+        // versions of those fields while applying policy fields live.
+        val merged = latest.copy(
+            vpnMode = old.vpnMode,
+            customDns = old.customDns,
+            sharing = old.sharing,
+            shareWifi = old.shareWifi,
+            shareMobile = old.shareMobile,
+            shareVpn = old.shareVpn,
+            ipv6Enabled = old.ipv6Enabled,
+            accessMode = old.accessMode,
+            applyHotspotConfig = old.applyHotspotConfig,
+            hotspotName = old.hotspotName,
+            portalPin = if (old.accessMode == AccessMode.PASSWORD) old.portalPin else latest.portalPin,
+        )
+        if (merged == old) {
+            activeSettings = merged
+            return
+        }
+
+        val portalChanged = old.usesPortal != merged.usesPortal ||
+            old.accessMode != merged.accessMode ||
+            old.totpSeed != merged.totpSeed ||
+            (merged.usesPortal && old.portalPin != merged.portalPin) ||
+            old.portalTemplate != merged.portalTemplate
+        val policyChanged = old.whitelist != merged.whitelist ||
+            old.blacklist != merged.blacklist ||
+            old.maxClients != merged.maxClients ||
+            old.usesPortal != merged.usesPortal ||
+            old.accessMode != merged.accessMode
+        val revokeAll = old.totpSeed != merged.totpSeed ||
+            old.accessMode != merged.accessMode ||
+            old.usesPortal != merged.usesPortal ||
+            (merged.usesPortal && old.portalPin != merged.portalPin)
+
+        activeSettings = merged
+        SessionLog.setEnabled(merged.isLogging)
+        if (policyChanged) lastPolicy = ""
+        if (portalChanged) {
+            stopPortal()
+            startPortal(merged)
+        }
+        if (revokeAll) {
+            val ips = synchronized(authorizedIps) {
+                val current = authorizedIps.toList()
+                authorizedIps.clear()
+                missingAuthorized.clear()
+                current
+            }
+            ips.forEach { ip ->
+                runCatching { controller.revokeClient(ip) }
+                    .onFailure { SessionLog.warn("live policy revoke $ip failed: ${it.message}") }
+            }
+        }
+        SessionLog.info("live settings applied: portal=$portalChanged policy=$policyChanged revoke=$revokeAll")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -211,9 +279,9 @@ class SessionService : Service() {
     }
 
     /** Polls the tethering neighbor table so MAC lists can become address lists. */
-    private suspend fun refreshClients() {
+    private suspend fun refreshClients(force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (now - lastClientPollAt < CLIENT_POLL_MS) return
+        if (!force && now - lastClientPollAt < CLIENT_POLL_MS) return
         lastClientPollAt = now
 
         val raw = runCatching { controller.clients() }.getOrElse { failure ->
@@ -314,9 +382,24 @@ class SessionService : Service() {
                 synchronized(authorizedIps) { ip in authorizedIps }
             },
         ) { ip ->
-            val admitted = controller.authorizeClient(ip)
-            if (admitted) {
-                synchronized(authorizedIps) { authorizedIps += ip }
+            // The client may have authenticated over IPv4 while probing over
+            // IPv6. Authorize every current address of the same MAC, freshly
+            // refreshing the neighbor/BPF table first.
+            refreshClients(force = true)
+            val known = internalState.value.clients
+            val mac = known.firstOrNull { it.ip == ip }?.mac.orEmpty()
+            val targets = if (mac.isNotEmpty()) {
+                known.filter { it.mac == mac }.map { it.ip }.plus(ip).distinct()
+            } else {
+                listOf(ip)
+            }
+            var admitted = false
+            for (target in targets) {
+                val ok = runCatching { controller.authorizeClient(target) }.getOrElse { false }
+                if (ok) {
+                    synchronized(authorizedIps) { authorizedIps += target }
+                }
+                if (target == ip) admitted = ok
             }
             admitted
         }.also { server ->
@@ -525,6 +608,7 @@ class SessionService : Service() {
 
     override fun onDestroy() {
         stopPortal()
+        settingsJob?.cancel()
         recovery.cancel()
         controller.onSessionLost = null
         controller.unbind()

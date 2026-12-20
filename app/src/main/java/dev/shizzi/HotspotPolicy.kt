@@ -3,7 +3,7 @@ package dev.shizzi
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One downstream client as seen in the tethering neighbor table. */
+/** One downstream client; MAC is empty when only the BPF flow table knows the IP. */
 data class ClientInfo(val ip: String, val mac: String)
 
 /**
@@ -53,7 +53,7 @@ object HotspotPolicy {
             val item = array.optJSONObject(index) ?: continue
             val ip = item.optString("ip").trim()
             val mac = normalizeMac(item.optString("mac"))
-            if (ip.isEmpty() || mac.isEmpty()) continue
+            if (ip.isEmpty()) continue
             result += ClientInfo(ip, mac)
         }
         return result.distinct()

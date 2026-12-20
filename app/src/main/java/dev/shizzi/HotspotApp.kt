@@ -144,7 +144,8 @@ fun HotspotApp(
     actions: HotspotActions,
 ) {
     val editable = session.status != UiStatus.CONNECTED && !session.isBusy
-    val pageEditable = session.status != UiStatus.CONNECTED && !session.isBusy
+    val policyEditable = !session.isBusy
+    val pageEditable = policyEditable
     val hasSource = settings.shareWifi || settings.shareMobile || settings.shareVpn
     var editTemplate by remember { mutableStateOf(false) }
     var showTokens by remember { mutableStateOf(false) }
@@ -231,9 +232,9 @@ fun HotspotApp(
 
             item { AccessCard(settings, session, editable, pageEditable, actions, onEditTemplate = { editTemplate = true }, onShowTokens = { showTokens = true }) }
 
-            item { ClientCard(settings, session, editable, actions) }
+            item { ClientCard(settings, session, policyEditable, actions) }
 
-            item { QuotaCard(settings, session, editable, actions.onQuotaMb) }
+            item { QuotaCard(settings, session, policyEditable, actions.onQuotaMb) }
 
             item {
                 ScheduleCard(
@@ -602,7 +603,7 @@ private fun AccessCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 TotpLive(settings.totpSeed)
-                if (editable) {
+                if (pageEditable) {
                     TextButton(onClick = onEditTemplate) { Text("编辑验证页内容") }
                 }
                 if (session.status == UiStatus.CONNECTED) {
@@ -741,7 +742,7 @@ private fun ClientCard(settings: Settings, session: SessionUiState, editable: Bo
 
     SectionCard(
         title = "设备与名单",
-        subtitle = "白名单只在「仅白名单」模式下生效；黑名单在所有模式下都会拒绝对应设备。名单和最大连接数由系统热点执行，修改后需重新开启热点。",
+        subtitle = "白名单只在「仅白名单」模式下生效；黑名单在所有模式下都会拒绝对应设备。名单和最大连接数由网关实时执行，运行中修改立即生效。",
     ) {
         Text("已连接设备", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         if (connectedClients.isEmpty()) {
@@ -831,8 +832,9 @@ private fun ClientCard(settings: Settings, session: SessionUiState, editable: Bo
 
 @Composable
 private fun ClientRow(client: ClientInfo, settings: Settings, editable: Boolean, actions: HotspotActions) {
-    val inWhite = client.mac in settings.whitelist
-    val inBlack = client.mac in settings.blacklist
+    val knownMac = client.mac.isNotEmpty()
+    val inWhite = knownMac && client.mac in settings.whitelist
+    val inBlack = knownMac && client.mac in settings.blacklist
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
@@ -843,7 +845,7 @@ private fun ClientRow(client: ClientInfo, settings: Settings, editable: Boolean,
             Column(modifier = Modifier.weight(1f)) {
                 Text(client.ip, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
                 Text(
-                    client.mac,
+                    if (knownMac) client.mac else "MAC 未知（仅 BPF 流表）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontFamily = FontFamily.Monospace,
@@ -851,16 +853,18 @@ private fun ClientRow(client: ClientInfo, settings: Settings, editable: Boolean,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (inWhite) {
-                    Pill("白名单", accent = true)
-                } else if (editable) {
-                    TextButton(onClick = { actions.onWhitelist((settings.whitelist + client.mac).distinct()) }) { Text("加白") }
-                }
-                if (inBlack) {
-                    Pill("黑名单", accent = false)
-                } else if (editable) {
-                    TextButton(onClick = { actions.onBlacklist((settings.blacklist + client.mac).distinct()) }) { Text("加黑") }
+            if (knownMac) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (inWhite) {
+                        Pill("白名单", accent = true)
+                    } else if (editable) {
+                        TextButton(onClick = { actions.onWhitelist((settings.whitelist + client.mac).distinct()) }) { Text("加白") }
+                    }
+                    if (inBlack) {
+                        Pill("黑名单", accent = false)
+                    } else if (editable) {
+                        TextButton(onClick = { actions.onBlacklist((settings.blacklist + client.mac).distinct()) }) { Text("加黑") }
+                    }
                 }
             }
         }
