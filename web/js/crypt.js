@@ -50,6 +50,87 @@ function cryptDoubleDecode(hex){
   return cryptHexToUtf8(cleanMid);
 }
 
+const CRYPT_RUN_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz~@#';
+const CRYPT_RUN_MAX = 529;
+
+function cryptRunToken(n){
+  n = Number(n);
+  if (!Number.isInteger(n) || n < 0) throw new Error('连续段长度必须是非负整数');
+  if (n === 0) return '0';
+  const q = Math.floor(n / 10);
+  const r = n % 10;
+  if (q === 0) return String(r);
+  if (q > CRYPT_RUN_ALPHABET.length) throw new Error('连续段太长：' + n + ' 位（当前上限 ' + (CRYPT_RUN_ALPHABET.length * 10 + 9) + ' 位）');
+  return CRYPT_RUN_ALPHABET[q - 1] + String(r);
+}
+
+function cryptRunEncodeBinary(bits){
+  bits = String(bits || '');
+  if (!bits) return '';
+  if (!/^[01]+$/.test(bits)) throw new Error('二进制只能包含 0 和 1');
+  const tokens = [];
+  let i = 0;
+  if (bits[0] === '0') tokens.push(0); // 0 个 1，表示从 0 开始
+  while (i < bits.length){
+    let j = i;
+    while (j < bits.length && bits[j] === bits[i]) j++;
+    let n = j - i;
+    while (n > CRYPT_RUN_MAX){
+      tokens.push(CRYPT_RUN_MAX);
+      n -= CRYPT_RUN_MAX;
+      tokens.push(0); // 插入 0 个反位，继续数同一位
+    }
+    tokens.push(n);
+    i = j;
+  }
+  return tokens.map(cryptRunToken).join('');
+}
+
+function cryptTextToBits(text){
+  const bytes = new TextEncoder().encode(String(text));
+  let bits = '';
+  for (let i = 0; i < bytes.length; i++) bits += bytes[i].toString(2).padStart(8, '0');
+  return bits;
+}
+
+function cryptRunEncode(text){
+  return cryptRunEncodeBinary(cryptTextToBits(text));
+}
+
+function cryptRunDecode(code){
+  let s = String(code || '').replace(/\s+/g, '');
+  if (!s) throw new Error('请输入轮转迭代编码');
+  let bit = '1';
+  let i = 0;
+  let bits = '';
+  while (i < s.length){
+    const ch = s[i];
+    let n;
+    if (/[0-9]/.test(ch)){
+      n = Number(ch);
+      i += 1;
+    } else {
+      const q = CRYPT_RUN_ALPHABET.indexOf(ch) + 1;
+      if (q <= 0) throw new Error('无法识别的编码字符：' + ch);
+      if (i + 1 >= s.length || !/[0-9]/.test(s[i + 1])) throw new Error('字符 ' + ch + ' 后面需要跟一个数字');
+      n = q * 10 + Number(s[i + 1]);
+      i += 2;
+    }
+    bits += bit.repeat(n);
+    bit = bit === '0' ? '1' : '0';
+  }
+  if (bits.length % 8 !== 0) throw new Error('二进制长度不是 8 的倍数，无法还原 UTF-8');
+  const bytes = new Uint8Array(bits.length / 8);
+  for (let k = 0; k < bytes.length; k++){
+    bytes[k] = parseInt(bits.slice(k * 8, k * 8 + 8), 2);
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch (e){
+    throw new Error('还原后的字节不是有效的 UTF-8');
+  }
+}
+
 function renderCrypt(){
   const app = $('#app');
   app.innerHTML =
@@ -59,8 +140,9 @@ function renderCrypt(){
       '<div style="font-size:20px;font-weight:800">密码编译器</div>' +
     '</div>' +
     '<div class="form-page">' +
-      '<p class="small muted" style="margin:4px 4px 12px;line-height:1.6">支持可逆加解密。当前模式：双重 UTF-8 → 16 进制字符串。</p>' +
-      '<div class="field"><label>模式</label><select id="cryptMode"><option value="double">双重 UTF-8 → 16进制字符串</option></select></div>' +
+      '<p class="small muted" style="margin:4px 4px 12px;line-height:1.6">支持可逆加解密。轮转迭代：UTF-8 → 二进制，从 1 的个数开始交替计数；A1 这类组合算一个字段。</p>' +
+      '<div class="field"><label>模式</label><select id="cryptMode"><option value="double">双重 UTF-8 → 16进制字符串</option>' +
+      '<option value="run">UTF-8 → 二进制 → 轮转迭代</option></select></div>' +
       '<div class="segmented" id="cryptDir" style="margin-top:10px">' +
         '<button data-dir="encode" class="on">加密 / 编码</button>' +
         '<button data-dir="decode">解密 / 解码</button>' +
@@ -82,6 +164,7 @@ function renderCrypt(){
   '</div>';
 
   let dir = 'encode';
+  let mode = 'double';
   const input = $('#cryptInput');
   const output = $('#cryptOutput');
   const wrap = $('#cryptOutWrap');
@@ -105,12 +188,18 @@ function renderCrypt(){
     if (!b) return;
     setDir(b.getAttribute('data-dir'));
   });
+  $('#cryptMode').addEventListener('change', function(e){
+    mode = e.target.value;
+  });
 
   function run(){
     const text = input.value;
     if (!text){ showError('请输入内容'); wrap.style.display = 'none'; return; }
     try {
-      showOutput(dir === 'decode' ? cryptDoubleDecode(text) : cryptDoubleEncode(text));
+      let result;
+      if (mode === 'run') result = dir === 'decode' ? cryptRunDecode(text) : cryptRunEncode(text);
+      else result = dir === 'decode' ? cryptDoubleDecode(text) : cryptDoubleEncode(text);
+      showOutput(result);
     } catch (e) {
       wrap.style.display = 'none';
       showError(e && e.message ? e.message : '转换失败');

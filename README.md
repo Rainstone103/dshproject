@@ -1,16 +1,16 @@
-# 云海转盘 v0.2.8.19
+# 云海转盘 v0.2.8.20
 
 一个本地离线的抽奖转盘 Android App，支持导入 `.pwh`、分类、排序、避重、权重、自动跳转，以及 **系统 TTS / GPT-SoVITS 音色克隆** 朗读结果。
 
-- APK：`dist/云海转盘-v0.2.8.19.apk`
+- APK：`dist/云海转盘-v0.2.8.20.apk`
 - 数据目录：`/storage/emulated/0/Android/data/com.dsh.wheel/files/`（存档、字体、语音、TTS 缓存）
 - 服务器包：`server/`（打包为 `site/downloads/wheel-clone-server.zip`）
-- 小游戏 → 密码编译器：双重 UTF-8 → 16进制字符串，可逆加解密
+- 小游戏 → 密码编译器：双重 UTF-8 → 16进制字符串 / UTF-8 → 二进制 → 轮转迭代
 - 下载页源码：`site/`（可部署到 Cloudflare Pages）
 
 ## 安装
 
-1. 把 `云海转盘-v0.2.8.19.apk` 传到手机并点开。
+1. 把 `云海转盘-v0.2.8.20.apk` 传到手机并点开。
 2. 如果系统提示，允许「安装未知应用」。
 3. 桌面名称：**云海转盘**。
 
@@ -114,7 +114,7 @@ cd /root/workspace/wheel-app
 ./build.sh
 ```
 
-产物：`dist/云海转盘-v0.2.8.19.apk`
+产物：`dist/云海转盘-v0.2.8.20.apk`
 
 - `web/`：HTML/CSS/JS 界面
 - `android/`：WebView 外壳、TTS、文件选择、字体/音频上传、持久化
