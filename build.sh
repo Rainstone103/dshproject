@@ -30,7 +30,7 @@ java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --min-api 24 --lib "$JAR" \
 echo "==> package + align"
 python3 tools/package_apk.py build/app.apk build/dex/classes.dex build/unsigned.apk
 
-OUT="$ROOT/dist/云海转盘-v0.2.8.17.apk"
+OUT="$ROOT/dist/云海转盘-v0.2.8.18.apk"
 echo "==> sign"
 "$BT/apksigner" sign --ks "$KEYSTORE" --ks-key-alias dsh --ks-pass pass:dsh2026 --key-pass pass:dsh2026 \
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \

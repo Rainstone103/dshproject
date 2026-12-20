@@ -20,6 +20,13 @@ function cryptUtf8ToHex(text){
   return cryptHexFromBytes(new TextEncoder().encode(String(text)));
 }
 
+function cryptUtf8ToFormattedHex(text, finalNewline){
+  const hex = cryptUtf8ToHex(text).match(/../g).map(function(x){ return x.toUpperCase(); }).join(' ');
+  let out = '';
+  for (let i = 0; i < hex.length; i += 24) out += hex.slice(i, i + 24) + '\n';
+  return finalNewline ? out : out.replace(/\n$/, '');
+}
+
 function cryptHexToUtf8(hex){
   const bytes = cryptBytesFromHex(hex);
   try {
@@ -30,7 +37,8 @@ function cryptHexToUtf8(hex){
 }
 
 function cryptDoubleEncode(text){
-  return cryptUtf8ToHex(cryptUtf8ToHex(text));
+  const inner = cryptUtf8ToFormattedHex(text, true);
+  return cryptUtf8ToFormattedHex(inner, false);
 }
 
 function cryptDoubleDecode(hex){
