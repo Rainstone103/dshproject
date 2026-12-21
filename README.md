@@ -262,4 +262,4 @@ docs/                   ← GitHub Pages 站点
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。
+MITNC，见 [LICENSE](LICENSE)。
