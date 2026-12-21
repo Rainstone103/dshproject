@@ -4,7 +4,7 @@
 > 下载下来 `node server/index.js` 就能玩；手机 App 把 `baseUrl` 指过来就能连。
 
 [![Node](https://img.shields.io/badge/node-%3E%3D18-3c873a)](https://nodejs.org/)
-[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![License](https://img.shields.io/badge/license-MITNC-blue)](LICENSE)
 [![API](https://img.shields.io/badge/API-docs%2FAPI.md-4f8cff)](docs/API.md)
 
 ---
@@ -268,6 +268,6 @@ WantedBy=multi-user.target
 
 ## 许可
 
-代码：[MIT](LICENSE)。
+代码：[MITNC](LICENSE)。
 
 关卡内容（词表 / 课文）由使用者自行提供，其版权归原作者所有，不在本仓库授权范围内。
