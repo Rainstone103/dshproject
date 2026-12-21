@@ -54,7 +54,7 @@ cd ..
 
 ## 许可
 
-基于 Shizzi（MIT）；见 [`LICENSE`](LICENSE) 与 `recovery/`。
+基于 Shizzi（MIT）；本项目采用 MITNC-1.0，见 [`LICENSE`](LICENSE) 与 `recovery/`。
 
 ## 已知问题（构建前必读）
 
