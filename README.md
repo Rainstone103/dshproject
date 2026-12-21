@@ -89,7 +89,7 @@ tools/package_apk.py    APK 打包辅助脚本
 
 ## 许可
 
-代码与关卡采用 [MIT License](LICENSE)。
+代码与关卡采用 [MITNC-1.0](LICENSE)。
 
 ## 致谢
 
