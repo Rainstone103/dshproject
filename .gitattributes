@@ -1,0 +1,2 @@
+*.wav filter=lfs diff=lfs merge=lfs -text
+C-未命名/long/mp3/*.mp3 filter=lfs diff=lfs merge=lfs -text
