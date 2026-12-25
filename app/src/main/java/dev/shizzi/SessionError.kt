@@ -6,6 +6,10 @@ object SessionError {
 
     const val VPN_LOST = "VPN disconnected. Session stopped to keep devices protected."
 
+    const val VPN_SOURCE = "followVpn: VPN is active but its underlying WiFi/mobile source is not enabled"
+
+    const val VPN_SOURCE_LOST = "VPN disconnected or its underlying WiFi/mobile source is not enabled. Session stopped."
+
     const val VPN_REQUIRED = "followVpn: vpn mode always requires an active VPN, none is connected"
 
     const val WIFI_REQUIRED = "upstream: sharing Wi-Fi requires a connected Wi-Fi network"
@@ -40,6 +44,7 @@ object SessionError {
         WiredDownstream.NO_ETHERNET to R.string.ethernet_connection_required,
         WiredDownstream.NO_WIRED to R.string.wired_connection_required,
         VPN_LOST to R.string.vpn_disconnected_session_stopped,
+        VPN_SOURCE_LOST to R.string.vpn_source_lost_session_stopped,
         SessionEnd.RESTART_FAILED.message(isHotspotPossiblyOn = false) to
             R.string.session_end_restart_failed,
         SessionEnd.RESTART_FAILED.message(isHotspotPossiblyOn = true) to
@@ -61,6 +66,7 @@ object SessionError {
     }
 
     private fun summaryOf(problem: String): Int = known[problem] ?: when {
+        VPN_SOURCE in problem -> R.string.session_error_vpn_source
         VPN_REQUIRED in problem -> R.string.session_error_vpn_required
         DOWNSTREAM_NOT_STARTED in problem -> R.string.session_error_hotspot_not_started
         UPSTREAM_NOT_VERIFIED in problem -> R.string.session_error_upstream_not_verified

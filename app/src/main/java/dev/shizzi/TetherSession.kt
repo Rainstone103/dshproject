@@ -227,6 +227,7 @@ class TetherSession(private val context: Context) {
         val manager = sourceManager ?: error("sourceManager unavailable")
         check(manager.current() != null) {
             when {
+                shareVpn && manager.vpnPresent() -> SessionError.VPN_SOURCE
                 shareVpn -> SessionError.VPN_REQUIRED
                 shareWifi && shareMobile -> SessionError.NO_SOURCE
                 shareWifi -> SessionError.WIFI_REQUIRED

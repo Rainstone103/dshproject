@@ -209,12 +209,14 @@
     </plurals>
 
     <string name="vpn_disconnected_session_stopped">VPN disconnected. Session stopped to keep devices protected.</string>
+    <string name="vpn_source_lost_session_stopped">VPN or its enabled WiFi/mobile source was lost. Session stopped.</string>
     <string name="session_end_restart_failed">Sharing could not be restarted automatically.</string>
     <string name="session_end_restart_failed_hotspot_on">Sharing could not be restarted automatically. The hotspot may still be on.</string>
     <string name="session_end_shizuku_stopped">Sharing stopped because Shizuku is not running.</string>
     <string name="session_end_shizuku_stopped_hotspot_on">Sharing stopped because Shizuku is not running. The hotspot may still be on.</string>
     <string name="session_error_generic">Something went wrong while sharing. The log has the details.</string>
     <string name="session_error_vpn_required">Sharing didn\'t start because the VPN mode is Always and no VPN is connected.</string>
+    <string name="session_error_vpn_source">Sharing didn\'t start because the VPN is using a WiFi/mobile source that is not enabled. Enable that source or turn off VPN sharing.</string>
     <string name="session_error_hotspot_not_started">The hotspot couldn\'t be turned on.</string>
     <string name="session_error_upstream_not_verified">Sharing didn\'t start because Android didn\'t route the hotspot through the app.</string>
     <string name="session_error_upstream_lost">Sharing stopped because Android stopped routing the hotspot through the app.</string>

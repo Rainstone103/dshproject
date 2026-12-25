@@ -27,6 +27,43 @@ class ConnectivityVpnLocator(
         UNBOUND
     }
 
+    /**
+     * Physical transports underlying the active VPN. The VPN network's
+     * capabilities normally carry the underlying transports in addition to
+     * TRANSPORT_VPN. If they do not, fall back to the hidden underlying-network
+     * API (the helper runs as shell and has the hidden-API bypass enabled).
+     */
+    fun currentVpnUnderlying(): Set<UpstreamMode> = runCatching {
+        val active = connectivityManager.activeNetwork ?: return@runCatching emptySet()
+        if (!isVpn(active)) return@runCatching emptySet()
+
+        val direct = transportsOf(connectivityManager.getNetworkCapabilities(active))
+        if (direct.isNotEmpty()) return@runCatching direct
+
+        val underlying = runCatching {
+            val method = ConnectivityManager::class.java.getMethod("getUnderlyingNetworksForVpn")
+            val networks = method.invoke(connectivityManager) as? Array<*> ?: return@runCatching emptyList<Network>()
+            networks.filterIsInstance<Network>()
+        }.getOrElse { failure ->
+            SessionLog.warn("could not read VPN underlying networks: ${failure.message}")
+            emptyList()
+        }
+        underlying.flatMap { network ->
+            transportsOf(connectivityManager.getNetworkCapabilities(network))
+        }.toSet()
+    }.getOrElse { failure ->
+        SessionLog.warn("could not read VPN underlying transport: ${failure.message}")
+        emptySet()
+    }
+
+    private fun transportsOf(capabilities: NetworkCapabilities?): Set<UpstreamMode> {
+        if (capabilities == null) return emptySet()
+        return buildSet {
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) add(UpstreamMode.WIFI)
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) add(UpstreamMode.MOBILE)
+        }
+    }
+
     /** The active VPN's DNS servers; empty when no VPN is active. */
     fun currentVpnDnsServers(): Result<List<InetAddress>> = runCatching {
         val active = connectivityManager.activeNetwork ?: return@runCatching emptyList()

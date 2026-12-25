@@ -7,12 +7,13 @@
 
 ## 当前源码状态
 
-- 本分支根目录是 **1.2.15** 的 Kotlin + Gradle 源码（versionCode 18，基于 1.2.7 恢复源码加 Android/data 存储改动）。
+- 本分支根目录是 **1.2.16** 的 Kotlin + Gradle 源码（versionCode 19，基于 1.2.7 恢复源码加 Android/data 存储改动）。
 - 这是从 DSH 会话记录回放恢复的原始工程，**不是 APK 反编译结果**；`recovery/` 里是
   1.2.7 / 1.2.8 APK 的 JADX Java 与 1.2.8 Apktool 解码。
 - APK 无法还原 Go 源码，1.2.8 的 Go 源码没有恢复；本分支的 Go 源码对应 1.2.7。
-- 当前未解决问题（防忘记）：1.2.7 的「共享 VPN」全局模式在第三方 VPN 下仍不能稳定
-  上网；后续要做 1.3.0 的「智能路由 / 国内 IP 直连」，保留全局模式。
+- 已解决（1.2.13）：第三方 VPN 全局模式共享已验证可用；1.2.16 增加 VPN 底层 WiFi/流量来源约束。
+- 当前未解决问题（防忘记）：Go 数据面源码仍不完整（APK 使用重建的 1.2.7 Go AAR）；1.3.0 的
+  「智能路由 / 国内 IP 直连」与上传/下载速率限制尚未实现。
 - 详细限制见 [`recovery/README.md`](recovery/README.md)。
 
 ## 存档数据位置
@@ -58,7 +59,7 @@ cd ..
 
 ## 已知问题（构建前必读）
 
-- **Go 源码未完全恢复**：`datapath/forward.go` 仍是 Shizzi 原版，Go 编译不通过；1.2.9 APK 使用的是从 1.2.7 APK 中重建的真实 Go AAR。重新打包前必须补齐 1.2.7 的 Go 转发/策略源码。
+- **Go 源码未完全恢复**：`datapath/forward.go` 仍是 Shizzi 原版，Go 编译不通过；当前 1.2.16 APK 使用的是从 1.2.7 APK 中重建的真实 Go AAR。修改 Go 数据面（智能路由、限速）前必须补齐 1.2.7 的 Go 转发/策略源码。
 - 1.2.9 修复存档存储到 `Android/data`；当前 1.2.7 旧签名安装包不能直接覆盖升级到新统一签名。
 - 1.2.12 只在主 App 进程初始化 AppStorage/DataStore，helper 日志回退到 `/data/local/tmp`。
 - 1.2.13 补齐 Go AAR 的 R8 consumer 保留规则（`go.**`、`datapath.**`、`A1.**`），修复 `Datapath.start` 的 JNI 崩溃。
@@ -68,3 +69,4 @@ cd ..
 - 2026-12-20：1.2.13 在 OPPO PJG110 / Android 14 上，第三方 VPN 全局模式共享成功，Windows 客户端可以访问 YouTube。确认 R8 保留 `go.**`/`datapath.**`/`A1.**` 解决了 JNI 崩溃。
 - 2026-12-20：1.2.14 修复网页验证在 IPv6 下认证后 `ERR_TOO_MANY_REDIRECTS`：BpfFlowParser 之前只解析 IPv4，Android IPv6 连接无法映射回客户端。
 - 2026-12-20：1.2.15 增加 IPv6 邻居/BPF 兜底设备列表、按同一 MAC 授权全部 IPv4/IPv6 地址，并允许白名单/黑名单/最大客户端/流量限额/TOTP 验证页在运行中热更新。
+- 2026-12-25：1.2.16 VPN 共享不再绕过来源开关。VPN 的底层 WiFi/流量必须属于已开启来源；两者都关闭或只有 VPN 时不再提供网络，运行中底层来源变为未开启会停止共享。

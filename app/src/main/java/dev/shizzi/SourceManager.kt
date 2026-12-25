@@ -7,10 +7,11 @@ import java.net.InetAddress
  * Picks the physical uplink for the data path.
  *
  * WiFi and mobile data are alternatives, with WiFi preferred. VPN is an
- * overlay: when it is enabled the data path pins to the VPN network and the
- * VPN decides which physical network it uses. While no VPN is required the
- * manager follows WiFi/mobile changes, so a phone that loses WiFi falls back
- * to cellular and returns to WiFi when it comes back.
+ * overlay: when enabled the data path pins to the VPN network, but only when
+ * the VPN's actual underlying transport is one of the enabled WiFi/mobile
+ * sources. A disabled source must not be reachable through the VPN. While no
+ * VPN is required the manager follows WiFi/mobile changes, so a phone that
+ * loses WiFi falls back to cellular and returns to WiFi when it comes back.
  */
 class SourceManager(
     context: Context,
@@ -45,7 +46,10 @@ class SourceManager(
         wifiHandle = wifi.currentVpnHandle(),
         mobileHandle = mobile.currentVpnHandle(),
         vpnHandle = vpn.currentVpnHandle(),
+        vpnUnderlying = if (shareVpn) vpn.currentVpnUnderlying() else emptySet(),
     )
+
+    fun vpnPresent(): Boolean = vpn.currentVpnHandle() != UNBOUND
 
     fun label(): String = current()?.kind?.label ?: "无可用网络"
 
@@ -58,6 +62,13 @@ class SourceManager(
     }
 
     fun follow(group: SessionResources) {
+        if (shareVpn) {
+            val underlying = vpn.currentVpnUnderlying()
+            SessionLog.info(
+                "vpn underlying: " +
+                    underlying.joinToString(", ") { it.name.lowercase() }.ifEmpty { "unknown" },
+            )
+        }
         val locator = object : VpnLocator {
             override fun currentVpnHandle(): Long = current()?.handle ?: UNBOUND
         }
@@ -98,7 +109,7 @@ class SourceManager(
     }
 
     private fun lostMessage(): String = when {
-        shareVpn -> SessionError.VPN_LOST
+        shareVpn -> SessionError.VPN_SOURCE_LOST
         shareWifi && shareMobile -> SessionError.SOURCES_LOST
         shareWifi -> SessionError.WIFI_LOST
         shareMobile -> SessionError.MOBILE_LOST
@@ -118,9 +129,35 @@ internal fun chooseUpstream(
     wifiHandle: Long,
     mobileHandle: Long,
     vpnHandle: Long,
+    vpnUnderlying: Set<UpstreamMode> = emptySet(),
 ): SourceManager.Selection? {
     if (shareVpn) {
-        return if (vpnHandle != UNBOUND) SourceManager.Selection(SourceManager.Kind.VPN, vpnHandle) else null
+        if (vpnHandle == UNBOUND) return null
+        val enabled = buildSet {
+            if (shareWifi) add(UpstreamMode.WIFI)
+            if (shareMobile) add(UpstreamMode.MOBILE)
+        }
+        if (enabled.isEmpty()) return null
+
+        if (vpnUnderlying.isNotEmpty()) {
+            // Require every physical transport the VPN may use to be enabled.
+            // If the VPN reports both WiFi and mobile, turning mobile off must
+            // not still expose mobile traffic through a "WiFi-only" selection.
+            return if (vpnUnderlying.all { it in enabled }) {
+                SourceManager.Selection(SourceManager.Kind.VPN, vpnHandle)
+            } else {
+                null
+            }
+        }
+
+        // The VPN did not expose an underlying transport. Only allow it when
+        // both physical sources are enabled; otherwise we could leak a
+        // disabled source through the tunnel.
+        return if (shareWifi && shareMobile) {
+            SourceManager.Selection(SourceManager.Kind.VPN, vpnHandle)
+        } else {
+            null
+        }
     }
     if (shareWifi && wifiHandle != UNBOUND) {
         return SourceManager.Selection(SourceManager.Kind.WIFI, wifiHandle)

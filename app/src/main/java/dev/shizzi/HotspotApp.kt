@@ -146,7 +146,7 @@ fun HotspotApp(
     val editable = session.status != UiStatus.CONNECTED && !session.isBusy
     val policyEditable = !session.isBusy
     val pageEditable = policyEditable
-    val hasSource = settings.shareWifi || settings.shareMobile || settings.shareVpn
+    val hasSource = settings.shareWifi || settings.shareMobile
     var editTemplate by remember { mutableStateOf(false) }
     var showTokens by remember { mutableStateOf(false) }
     val appContext = LocalContext.current
@@ -176,7 +176,7 @@ fun HotspotApp(
             item {
                 SectionCard(
                     title = "共享来源",
-                    subtitle = "可以同时启用多种来源。未开启 VPN 时，WiFi 可用就优先 WiFi，否则使用移动流量；开启 VPN 后强制走 VPN。",
+                    subtitle = "可以同时启用 WiFi 和流量。未开启 VPN 时 WiFi 优先；开启 VPN 后，只有 VPN 的底层网络属于已开启的 WiFi/流量来源时才会共享。",
                 ) {
                     SettingRow(
                         title = "共享 WiFi",
@@ -204,7 +204,7 @@ fun HotspotApp(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                     SettingRow(
                         title = "共享 VPN",
-                        subtitle = "强制热点流量走现有第三方 VPN，例如 FlClash",
+                        subtitle = "通过现有第三方 VPN 转发；仍需至少开启 WiFi 或流量来源",
                         trailing = {
                             Switch(
                                 checked = settings.shareVpn,
@@ -215,14 +215,14 @@ fun HotspotApp(
                     )
                     if (settings.shareVpn) {
                         Text(
-                            "开启 VPN 后，WiFi/流量开关会被当作底层网络选择；实际使用哪一个由 VPN 和系统决定。VPN 未运行时会拒绝启动，不会自动降级为直连。",
+                            "开启 VPN 后，WiFi/流量开关是 VPN 底层网络的白名单：只有 VPN 实际使用的底层网络已开启时才放行。例如关闭流量且当前没有 WiFi 时，即使 VPN 开着也不会有网。VPN 未运行时会拒绝启动，不会降级为直连。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     if (!hasSource) {
                         Text(
-                            "请至少开启一种共享来源。",
+                            "请至少开启 WiFi 或流量来源（VPN 只是桥接方式）。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -277,7 +277,7 @@ fun HotspotApp(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                     SettingRow(
                         title = "当前共享来源",
-                        subtitle = if (settings.shareVpn) "VPN 强制优先" else "WiFi 优先于流量",
+                        subtitle = if (settings.shareVpn) "VPN（受已开启的 WiFi/流量来源限制）" else "WiFi 优先于流量",
                         trailing = {
                             Pill(
                                 text = session.upstream.ifEmpty {
@@ -1323,8 +1323,9 @@ private fun shizukuLabel(state: ShizukuState): String = when (state) {
 }
 
 private fun friendlyError(raw: String): String = when {
+    raw.contains(SessionError.VPN_SOURCE, ignoreCase = true) -> "VPN 正在使用未开启的 WiFi/流量来源（例如关闭了流量且当前没有 WiFi），共享未启动。请开启对应来源或关闭共享 VPN。"
     raw.contains(SessionError.VPN_REQUIRED, ignoreCase = true) -> "没有检测到正在运行的 VPN。请先启动 FlClash 等第三方 VPN，或关闭共享 VPN。"
-    raw.contains(SessionError.NO_SOURCE, ignoreCase = true) -> "至少开启 WiFi、流量、VPN 中的一种，并确保对应网络可用。"
+    raw.contains(SessionError.NO_SOURCE, ignoreCase = true) -> "请至少开启 WiFi 或流量来源（VPN 只是桥接方式），并确保对应网络可用。"
     raw.contains(SessionError.WIFI_REQUIRED, ignoreCase = true) -> "未连接 WiFi，无法使用共享 WiFi。"
     raw.contains(SessionError.MOBILE_REQUIRED, ignoreCase = true) -> "没有可用的移动数据网络。"
     raw.contains(SessionError.SOURCES_LOST, ignoreCase = true) -> "WiFi 和移动流量都不可用了，热点共享已停止。"
@@ -1336,6 +1337,7 @@ private fun friendlyError(raw: String): String = when {
             "系统没有使用本应用的转发通道（当前系统上游：$observed）。"
         }
     }
+    raw.contains(SessionError.VPN_SOURCE_LOST, ignoreCase = true) -> "VPN 或其使用的 WiFi/流量来源已不可用，热点共享已停止。"
     raw.contains(SessionError.VPN_LOST, ignoreCase = true) -> "VPN 已断开，热点共享已停止。"
     raw.contains(SessionError.WIFI_LOST, ignoreCase = true) -> "WiFi 已断开，热点共享已停止。"
     raw.contains(SessionError.MOBILE_LOST, ignoreCase = true) -> "移动数据已断开，热点共享已停止。"
