@@ -1735,7 +1735,17 @@ public class MainActivity extends Activity {
         } finally { c.disconnect(); }
     }
 
+    private void emitLlmResult(String id, boolean ok, String text) {
+        if (id != null && !id.isEmpty()) {
+            eval("window.__onLlmResult&&window.__onLlmResult(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(text == null ? "" : text) + ");");
+        } else {
+            eval("window.__onAiTransResult&&window.__onAiTransResult(" + ok + "," + JSONObject.quote(text == null ? "" : text) + ");");
+        }
+    }
+
     private void llmChatTask(String payload) {
+        String cbId = "";
+        try { cbId = new JSONObject(payload == null ? "{}" : payload).optString("id", ""); } catch (Exception ignored) {}
         try {
             JSONObject o = new JSONObject(payload == null ? "{}" : payload);
             String provider = o.optString("provider", "openai");
@@ -1745,8 +1755,12 @@ public class MainActivity extends Activity {
             String system = o.optString("system", "");
             String user = o.optString("user", "");
             double temperature = o.optDouble("temperature", 0.6);
+            int maxTokens = o.optInt("maxTokens", 1200);
+            if (maxTokens < 64) maxTokens = 64;
+            if (maxTokens > 8000) maxTokens = 8000;
             if (user.trim().isEmpty()) throw new IOException("请输入要改写的内容");
-            if (user.length() > 1200) throw new IOException("输入不能超过 1200 字");
+            if (cbId.isEmpty() && user.length() > 1200) throw new IOException("输入不能超过 1200 字");
+            if (!cbId.isEmpty() && user.length() > 30000) throw new IOException("输入内容过大");
             String endpoint = llmEndpoint(provider, url);
             String result;
             if ("claude".equals(provider)){
@@ -1757,7 +1771,7 @@ public class MainActivity extends Activity {
                 msgs.put(m);
                 JSONObject b = new JSONObject();
                 b.put("model", model == null || model.trim().isEmpty() ? "claude-3-5-sonnet-latest" : model.trim());
-                b.put("max_tokens", 1200);
+                b.put("max_tokens", maxTokens);
                 b.put("temperature", temperature);
                 b.put("system", system);
                 b.put("messages", msgs);
@@ -1774,7 +1788,7 @@ public class MainActivity extends Activity {
                 b.put("model", model == null || model.trim().isEmpty() ? "gpt-4o-mini" : model.trim());
                 b.put("messages", msgs);
                 b.put("temperature", temperature);
-                b.put("max_tokens", 1200);
+                b.put("max_tokens", maxTokens);
                 String resp = httpPostJson(endpoint, key, "bearer", b.toString(), null, null);
                 JSONObject j = new JSONObject(resp);
                 JSONArray choices = j.optJSONArray("choices");
@@ -1782,9 +1796,9 @@ public class MainActivity extends Activity {
                 result = choices.getJSONObject(0).getJSONObject("message").optString("content", "");
             }
             result = result == null ? "" : result.trim();
-            eval("window.__onAiTransResult&&window.__onAiTransResult(true," + JSONObject.quote(result) + ");");
+            emitLlmResult(cbId, true, result);
         } catch (Exception e) {
-            eval("window.__onAiTransResult&&window.__onAiTransResult(false," + JSONObject.quote(friendlyMessage(e)) + ");");
+            emitLlmResult(cbId, false, friendlyMessage(e));
         }
     }
 
@@ -2439,7 +2453,7 @@ public class MainActivity extends Activity {
         public boolean isChineseLocale() { return "zh".equals(Locale.getDefault().getLanguage()); }
 
         @JavascriptInterface
-        public String appVersion() { return "0.2.8.22"; }
+        public String appVersion() { return "0.2.9.0"; }
 
         @JavascriptInterface
         public String loadData() {
@@ -2536,6 +2550,27 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void decodeRleFile() { startRlePick(true); }
+
+        @JavascriptInterface
+        public String saveScriptTraceCsv(String name, String csv) {
+            try {
+                if (dataRoot == null) return "";
+                File dir = new File(dataRoot, "script_traces");
+                if (!dir.exists() && !dir.mkdirs()) return "";
+                String safe = name == null ? "" : name.trim().replaceAll("[\\\\/:*?\"<>|]", "_");
+                if (safe.isEmpty()) safe = "script_trace.csv";
+                if (!safe.toLowerCase(Locale.ROOT).endsWith(".csv")) safe += ".csv";
+                File f = new File(dir, safe);
+                try (FileOutputStream out = new FileOutputStream(f)) {
+                    out.write((csv == null ? "" : csv).getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                    out.getFD().sync();
+                }
+                return f.getAbsolutePath();
+            } catch (Exception e) {
+                return "";
+            }
+        }
 
         @JavascriptInterface
         public void exportFile(String name, String text) {
