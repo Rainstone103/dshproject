@@ -55,7 +55,7 @@ cd ..
 
 ## 许可
 
-基于 Shizzi（MIT）；本项目采用 MITNC-1.0，见 [`LICENSE`](LICENSE) 与 `recovery/`。
+基于 Shizzi（MIT）；本项目采用 [MITNC-1.1（MIT + No Capture License）](https://github.com/the-shop/mitnc)（SPDX：`LicenseRef-MITNC-1.1`，source-available，非 OSI 开源许可），完整条款见 [`LICENSE`](LICENSE) 与 [`recovery/`](recovery/README.md)。
 
 ## 已知问题（构建前必读）
 
