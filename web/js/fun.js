@@ -46,8 +46,16 @@ function renderGames(){
     else if (g === 'aitrans') go('aitrans');
     else if (g === 'crypt') go('crypt');
     else if (g === 'widget'){
-      if (NATIVE && NATIVE.pinWheelWidget){ if (!NATIVE.pinWheelWidget()) toast('请到桌面小组件列表手动添加云海转盘 2×2'); }
-      else toast('当前环境不支持桌面小组件');
+      if (!(NATIVE && NATIVE.pinWheelWidget)){ toast('当前环境不支持桌面小组件'); return; }
+      if (typeof openWheelPicker === 'function'){
+        openWheelPicker(function(w){
+          if (w && NATIVE.pinWheelWidget) {
+            if (!NATIVE.pinWheelWidget(w.id)) toast('请到桌面小组件列表手动添加云海转盘 2×2');
+          }
+        }, { title: '选择桌面小组件转盘', withCategories: true });
+      } else {
+        if (!NATIVE.pinWheelWidget('')) toast('请到桌面小组件列表手动添加云海转盘 2×2');
+      }
     }
   };
 }
