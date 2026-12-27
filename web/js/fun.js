@@ -28,6 +28,10 @@ function renderGames(){
           '<span class="game-icon">' + ICON.shuffle + '</span>' +
           '<span class="grow"><span class="game-title">密码编译器</span><span class="game-sub">双重 UTF-8 → 16进制字符串，可逆加解密</span></span>' +
           ICON.chevRight + '</button>' +
+        '<button class="game-card" data-game="widget">' +
+          '<span class="game-icon">' + ICON.spark + '</span>' +
+          '<span class="grow"><span class="game-title">2×2 桌面转盘</span><span class="game-sub">在系统桌面直接显示转盘</span></span>' +
+          ICON.chevRight + '</button>' +
       '</div>' +
     '</div>' +
   '</div>';
@@ -41,6 +45,10 @@ function renderGames(){
     else if (g === 'dice') go('dice');
     else if (g === 'aitrans') go('aitrans');
     else if (g === 'crypt') go('crypt');
+    else if (g === 'widget'){
+      if (NATIVE && NATIVE.pinWheelWidget){ if (!NATIVE.pinWheelWidget()) toast('请到桌面小组件列表手动添加云海转盘 2×2'); }
+      else toast('当前环境不支持桌面小组件');
+    }
   };
 }
 
