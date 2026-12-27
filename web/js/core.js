@@ -2,7 +2,7 @@
 'use strict';
 
 const NATIVE = (typeof window.Android !== 'undefined' && window.Android) ? window.Android : null;
-const APP_VERSION = '0.2.8.22';
+const APP_VERSION = '0.2.9.0';
 const DB_KEY = 'wheelapp.db.v2';
 const PALETTE = ['#E8544A','#F08A3C','#F2C94C','#8CC152','#35BFA3','#2FA8DA','#4C7FE0','#6C63CE','#A45FCB','#D95AA0','#E05A6B','#B7CE3D'];
 const SYSTEM_FONT = '-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Noto Sans SC","Source Han Sans SC",system-ui,sans-serif';
@@ -137,6 +137,7 @@ function newWheel(title, items, category){
       return out;
     }),
     avoid: false,
+    drawMode: 'uniform',
     autogoto: true,
     drawn: [],
     disabled: [],
@@ -178,6 +179,7 @@ function loadDb(){
   d.settings = Object.assign(defaultSettings(), d.settings || {});
   d.settings.spinSeconds = clamp(d.settings.spinSeconds, 1.5, 10);
   (d.wheels || []).forEach(function(w){ if (w.spinSeconds != null && isFinite(Number(w.spinSeconds))) w.spinSeconds = clamp(Number(w.spinSeconds), 0.5, 30); });
+  (d.wheels || []).forEach(function(w){ w.drawMode = w.drawMode === 'proportional' ? 'proportional' : 'uniform'; });
   d.settings.ttsRate = clamp(d.settings.ttsRate, 0.5, 2);
   d.settings.ttsPitch = clamp(d.settings.ttsPitch, 0.5, 2);
   d.settings.defaultJumpDelay = clamp(d.settings.defaultJumpDelay, 0, 60);
@@ -214,6 +216,7 @@ function loadDb(){
     });
     w.avoid = !!w.avoid;
     w.autogoto = w.autogoto !== false;
+    w.drawMode = w.drawMode === 'proportional' ? 'proportional' : 'uniform';
     w.drawn = Array.isArray(w.drawn) ? w.drawn.filter(function(i){ return i >= 0 && i < w.items.length; }) : [];
     w.disabled = Array.isArray(w.disabled) ? w.disabled.filter(function(i){ return i >= 0 && i < w.items.length; }) : [];
     w.counts = (w.counts && typeof w.counts === 'object') ? w.counts : {};
@@ -1106,6 +1109,7 @@ function parseWheelJson(text){
       items: items,
       category: String(w.category || '未分类').trim() || '未分类',
       avoid: !!w.avoid,
+      drawMode: w.drawMode === 'proportional' ? 'proportional' : 'uniform',
       spinSeconds: (w.spinSeconds != null && isFinite(Number(w.spinSeconds))) ? clamp(Number(w.spinSeconds), 0.5, 30) : null,
       autogoto: w.autogoto !== false,
       script: typeof w.script === 'string' ? w.script : '',
@@ -1172,6 +1176,7 @@ function importFromText(fileName, text){
       w.avoid = src.avoid != null ? !!src.avoid : db.settings.defaultAvoid;
       w.spinSeconds = src.spinSeconds != null ? src.spinSeconds : null;
       w.autogoto = src.autogoto !== false;
+      w.drawMode = src.drawMode === 'proportional' ? 'proportional' : 'uniform';
       w.script = src.script || '';
       w.counts = src.counts || {};
       w.drawn = Array.isArray(src.drawn) ? src.drawn.filter(function(i){ return i >= 0 && i < w.items.length; }) : [];
@@ -1249,6 +1254,7 @@ function buildFullJson(wheels){
         category: w.category,
         avoid: !!w.avoid,
         spinSeconds: w.spinSeconds != null ? Number(w.spinSeconds) : null,
+        drawMode: w.drawMode === 'proportional' ? 'proportional' : 'uniform',
         autogoto: w.autogoto !== false,
         items: w.items.map(function(it){
           const g = Number(it.group);
