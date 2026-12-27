@@ -2,6 +2,7 @@ package com.dsh.wheel;
 
 import android.Manifest;
 import android.app.Activity;
+import android.appwidget.AppWidgetManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
@@ -2510,7 +2511,7 @@ public class MainActivity extends Activity {
         public boolean isChineseLocale() { return "zh".equals(Locale.getDefault().getLanguage()); }
 
         @JavascriptInterface
-        public String appVersion() { return "0.2.9.1"; }
+        public String appVersion() { return "0.2.9.2"; }
 
         @JavascriptInterface
         public String loadData() {
@@ -2544,6 +2545,20 @@ public class MainActivity extends Activity {
                         }
                     }
                 } catch (Exception ignored) {}
+            }
+            try { ui.post(() -> WheelWidgetProvider.updateAll(MainActivity.this, true)); } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public boolean pinWheelWidget() {
+            try {
+                if (Build.VERSION.SDK_INT < 26) { toast("当前系统不支持一键添加桌面小组件"); return false; }
+                AppWidgetManager mgr = AppWidgetManager.getInstance(MainActivity.this);
+                if (!mgr.isRequestPinAppWidgetSupported()) { toast("请到桌面小组件列表手动添加云海转盘 2×2"); return false; }
+                return mgr.requestPinAppWidget(new android.content.ComponentName(MainActivity.this, WheelWidgetProvider.class), null, null);
+            } catch (Exception e) {
+                toast("请在桌面小组件列表手动添加云海转盘 2×2");
+                return false;
             }
         }
 
