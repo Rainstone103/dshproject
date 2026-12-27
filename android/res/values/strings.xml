@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">云海转盘</string>
+    <string name="widget_name">云海转盘 2×2</string>
+    <string name="widget_desc">2×2 云海转盘桌面小组件</string>
 </resources>
