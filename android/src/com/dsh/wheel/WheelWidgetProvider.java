@@ -89,6 +89,27 @@ public class WheelWidgetProvider extends AppWidgetProvider {
         } catch (Throwable ignored) {}
     }
 
+    static JSONArray getWheels(Context context) throws Exception {
+        JSONObject root = readRoot(context);
+        if (root == null) return new JSONArray();
+        JSONArray a = root.optJSONArray("wheels");
+        return a == null ? new JSONArray() : a;
+    }
+
+    static void saveWheelChoice(Context context, int widgetId, String wheelId) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString("wheel_id_" + widgetId, wheelId == null ? "" : wheelId).apply();
+    }
+
+    static String wheelIdFor(Context context, int widgetId) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString("wheel_id_" + widgetId, "");
+    }
+
+    static void updateWidgetById(Context context, int widgetId) {
+        updateWidget(context, AppWidgetManager.getInstance(context), widgetId, false);
+    }
+
     private static JSONObject readRoot(Context context) throws Exception {
         File ext = null;
         try { ext = context.getExternalFilesDir(null); } catch (Throwable ignored) {}
@@ -106,10 +127,19 @@ public class WheelWidgetProvider extends AppWidgetProvider {
         return new JSONObject(new String(data, StandardCharsets.UTF_8));
     }
 
-    private static JSONObject pickWheel(JSONObject root) {
+    private static JSONObject pickWheel(Context context, JSONObject root, int widgetId) {
         if (root == null) return null;
         JSONArray wheels = root.optJSONArray("wheels");
         if (wheels == null || wheels.length() == 0) return null;
+        SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String chosen = p.getString("wheel_id_" + widgetId, "");
+        if (chosen == null || chosen.isEmpty()) chosen = p.getString("default_wheel_id", "");
+        if (chosen != null && !chosen.isEmpty()) {
+            for (int i = 0; i < wheels.length(); i++) {
+                JSONObject w = wheels.optJSONObject(i);
+                if (w != null && chosen.equals(w.optString("id", ""))) return w;
+            }
+        }
         try {
             JSONArray history = root.optJSONArray("history");
             if (history != null && history.length() > 0) {
@@ -137,7 +167,7 @@ public class WheelWidgetProvider extends AppWidgetProvider {
 
         JSONObject root = null;
         JSONObject w = null;
-        try { root = readRoot(context); w = pickWheel(root); } catch (Throwable ignored) {}
+        try { root = readRoot(context); w = pickWheel(context, root, widgetId); } catch (Throwable ignored) {}
         JSONArray items = w == null ? null : w.optJSONArray("items");
         if (items == null || items.length() == 0) {
             p.setColor(0xFF6E6E73);
