@@ -892,8 +892,16 @@ async function evalPyExpr(node, ctx){
       }
       if (Object.keys(kw).length) args.push(new PyKw(kw));
       ctx.check();
-      const r = fn.apply(self, args);
-      return (r && typeof r.then === 'function') ? await r : r;
+      let traceName = node.fn.t === 'name' ? node.fn.v : (node.fn.t === 'attr' ? node.fn.name : 'call');
+      try {
+        const r = fn.apply(self, args);
+        const value = (r && typeof r.then === 'function') ? await r : r;
+        pyTraceRecord(ctx, traceName, args, value, null);
+        return value;
+      } catch (e) {
+        pyTraceRecord(ctx, traceName, args, null, e);
+        throw e;
+      }
     }
     default: throw new Error('未知表达式');
   }
@@ -1000,7 +1008,58 @@ async function callPyFunction(fn, args, kw, ctx){
   }
 }
 
+function pyTraceValue(v, depth){
+  depth = depth || 0;
+  if (v === null || v === undefined) return 'None';
+  if (typeof v === 'string') return v.length > 300 ? v.slice(0, 300) + '…' : v;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (v instanceof Error) return 'Error: ' + v.message;
+  if (v && v.__pyRing) return '[Ring ' + (v.name || '') + ']';
+  if (v && (v.__pyFunc || v.__scriptHandle || v.__pyModule || v.__pyTk || v.__pyWidget || v.__pyTurtle || v.__pyResponse)) return '[' + (v.constructor && v.constructor.name || 'Object') + ']';
+  if (typeof v === 'function') return '[Function]';
+  if (Array.isArray(v)){
+    if (depth > 2) return '[…]';
+    const part = v.slice(0, 40).map(function(x){ return pyTraceValue(x, depth + 1); });
+    return '[' + part.join(', ') + (v.length > 40 ? ', …' : '') + ']';
+  }
+  if (typeof v === 'object'){
+    if (depth > 2) return '{…}';
+    const keys = Object.keys(v).slice(0, 40);
+    return '{' + keys.map(function(k){ return k + ': ' + pyTraceValue(v[k], depth + 1); }).join(', ') + (Object.keys(v).length > 40 ? ', …' : '') + '}';
+  }
+  return String(v);
+}
+
+function pyTraceVars(ctx){
+  const out = {};
+  const names = ctx.userName || new Set();
+  let count = 0;
+  for (const k of names){
+    if (count++ > 80) { out['…'] = '变量太多'; break; }
+    if (k === 'ring' || k === '__py') continue;
+    const v = ctx.env ? ctx.env[k] : undefined;
+    if (v === undefined || typeof v === 'function') continue;
+    out[k] = pyTraceValue(v);
+  }
+  return out;
+}
+
+function pyTraceRecord(ctx, name, args, result, error){
+  if (!ctx.trace || ctx.trace.length >= 5000) return;
+  ctx.traceStep = (ctx.traceStep || 0) + 1;
+  ctx.trace.push({
+    step: ctx.traceStep,
+    line: ctx.currentLine || 0,
+    call: name || 'call',
+    args: (args || []).map(function(a){ return pyTraceValue(a); }).join(', '),
+    result: error ? '' : pyTraceValue(result),
+    error: error ? String(error.message || error) : '',
+    vars: pyTraceVars(ctx)
+  });
+}
+
 async function execPyNode(node, ctx){
+  ctx.currentLine = node.line || ctx.currentLine || 0;
   ctx.check();
   switch (node.t){
     case 'noop': return;
