@@ -14,9 +14,9 @@
 | [yigan](https://github.com/Rainstone103/dshproject-yigan) | 一杆清台 | 台球游戏 · APK / HTML5 / ExE / B站toy版本 |
 | [Waterline](../../tree/Waterline) | 流水入杯 | 原生 Android 水流物理解谜，16 关 + 关卡编辑器 |
 | [magiscapes-saveeditor](../../tree/magiscapes-saveeditor) | MagiScapes 存档编辑器 | 存档修改工具（C# WinForms） |
-| [yunhai-ring](../../tree/yunhai-ring) | 云海指环 | Android 应用 |
-| [tuibiji-donghai](../../tree/tuibiji-donghai) | 推笔记 · 东海 | Android 应用 |
-| [renew-randomcheckname](../../tree/renew-randomcheckname) | 随机点名 | 课堂随机点名工具 |
+| [yunhai-ring](../../tree/yunhai-ring) | 云海转盘 | Android 应用 `转盘类` |
+| [tuibiji-donghai](../../tree/tuibiji-donghai) | 东海龙珠推币机 | Android 应用 `街机类` |
+| [renew-randomcheckname](../../tree/renew-randomcheckname) | 随机点名 | 课堂随机点名工具 `仿真版` |
 | [xiaoheiheminigames](../../tree/xiaoheiheminigames) | 小黑盒小游戏 | 小游戏合集 |
 | [English-Wordgame-rainstone103](../../tree/English-Wordgame-rainstone103) | 英语单词游戏 | 前端 + 后端 + API |
 | [Prohotpot-for-Android](../../tree/Prohotpot-for-Android) | **热点共享** | 仅 Shizuku 的热点共享/网关，支持网页验证、名单、限额和 VPN 共享 |
