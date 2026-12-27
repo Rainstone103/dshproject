@@ -185,6 +185,7 @@ function renderScript(){
       '</div>' +
       '<div class="script-hint">' + ICON.info + '<span>支持 def / try / if / for 等；长行不换行，双指左右滑动可跳半屏。点右上角「运行」开始。</span></div>' +
       '<button class="btn primary block" data-action="run" style="height:54px;margin-top:12px">' + ICON.play + ' 运行脚本</button>' +
+      '<button class="btn block" data-action="ai" style="height:48px;margin-top:8px">✨ AI 写脚本（自然语言）</button>' +
 
       '<div class="section-label">变量统计</div>' +
       '<div class="card-box">' +
@@ -314,6 +315,7 @@ function renderScript(){
     if (a === 'back') back();
     else if (a === 'help') showScriptHelp();
     else if (a === 'run') startGlobalScript();
+    else if (a === 'ai'){ if (typeof openAiScriptDialog === 'function') openAiScriptDialog(); }
     else if (a === 'reset-vars'){
       confirmDialog({ title: '清空所有脚本变量？', desc: '变量统计会被重置，脚本代码保留。', ok: '清空', danger: true }).then(function(ok){
         if (!ok) return; db.scriptVars = {}; save(); renderScript(); toast('变量已清空');
@@ -375,7 +377,7 @@ function restoreScriptState(snap){
   if (NAV.page === 'wheel' && !getWheel(NAV.wheelId)){
     NAV.wheelId = db.wheels.length ? db.wheels[0].id : null;
   }
-  if (!window.__scriptResultClose) closeOverlay(true);
+  if (!window.__scriptResultClose && !window.__scriptKeepOverlay) closeOverlay(true);
   if (typeof clearScriptShow === 'function') clearScriptShow();
   if (typeof clearDanmaku === 'function') clearDanmaku();
   if (typeof clearTurtleCanvas === 'function') clearTurtleCanvas();
@@ -384,12 +386,28 @@ function restoreScriptState(snap){
   render();
 }
 
-async function runWheelScript(w, code){
-  if (window.__scriptRunning){ toast('脚本已经在运行'); return; }
+function scriptTraceCsv(rows){
+  function cell(v){
+    const s = String(v == null ? '' : v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  const lines = ['step,line,call,args,result,error,vars'];
+  rows.forEach(function(r){
+    let vars = '';
+    try { vars = JSON.stringify(r.vars || {}); } catch (e) { vars = String(r.vars || ''); }
+    lines.push([r.step, r.line, r.call, r.args, r.result, r.error, vars].map(cell).join(','));
+  });
+  return lines.join('\n') + '\n';
+}
+
+async function runWheelScript(w, code, options){
+  options = options || {};
+  if (window.__scriptRunning){ toast('脚本已经在运行'); return { ok:false, error:'脚本已经在运行', trace:[] }; }
   window.__scriptRunning = true;
   window.__scriptAbort = false;
   window.__scriptNeedFullRead = /\b(wait_urf|wait_until_read_finish)\s*\(/.test(String(code || ''));
-  if (typeof prefetchNextSpin === 'function') setTimeout(function(){
+  if (typeof prefetchNextSpin === 'function' && options.background){ /* background: no UI prefetch */ }
+  if (!options.background && typeof prefetchNextSpin === 'function') setTimeout(function(){
     if (!window.__scriptRunning) return;
     const m = String(code || '').match(/goto\s*\(\s*["“”']([^"”']+)/);
     const first = m ? db.wheels.find(function(x){ return x.title === m[1]; }) : null;
@@ -415,6 +433,9 @@ async function runWheelScript(w, code){
     funcDepth: 0,
     logs: [],
     userName: new Set(),
+    background: !!options.background,
+    trace: options.trace ? [] : null,
+    traceStep: 0,
     check: function(){
       this.steps++;
       if (window.__scriptAbort) throw new Error('脚本已停止');
@@ -431,23 +452,39 @@ async function runWheelScript(w, code){
     ctx.env = makeScriptEnv(ctx);
     await execScriptNodes(nodes, ctx);
     persistScriptVars(ctx);
-    if (!ctx.logs.length) toast('脚本运行完成', 2200);
+    if (!ctx.logs.length && !options.background) toast('脚本运行完成', 2200);
   } catch (e){
     persistScriptVars(ctx);
     const msg = e && e.message ? e.message : String(e);
     if (msg.indexOf('脚本已停止') >= 0) stopped = true;
     else errorMsg = msg;
   } finally {
+    let traceCsv = '';
+    let tracePath = '';
+    if (ctx.trace){
+      if (!ctx.trace.length) ctx.trace.push({ step:0, line:0, call:'run', args:'', result:'', error:errorMsg || '没有调用记录', vars:{} });
+      traceCsv = scriptTraceCsv(ctx.trace);
+      window.__lastScriptTrace = { rows: ctx.trace, csv: traceCsv };
+      if (NATIVE && NATIVE.saveScriptTraceCsv){
+        try {
+          tracePath = NATIVE.saveScriptTraceCsv('script_trace_' + Date.now() + '.csv', traceCsv);
+          window.__lastScriptTracePath = tracePath;
+        } catch (e) {}
+      }
+    }
     window.__activeScriptCtx = null;
+    window.__scriptKeepOverlay = !!options.background;
     window.__scriptRunning = false;
     window.__scriptAbort = false;
     window.__scriptNeedFullRead = false;
     window.__scriptSpinResolve = null;
     window.__scriptResultPromise = null;
     restoreScriptState(appSnap);
+    window.__scriptKeepOverlay = false;
     scriptStatus(false);
     if (stopped) toast('脚本已停止');
-    else if (errorMsg) showScriptError(errorMsg);
+    else if (errorMsg && !options.silent) showScriptError(errorMsg);
+    return { ok: !errorMsg && !stopped, error: errorMsg, stopped: stopped, trace: ctx.trace || [], traceCsv: traceCsv, tracePath: tracePath, code: code };
   }
 }
 
@@ -517,6 +554,10 @@ function getScriptRing(w, ctx, targetEnv){
     get: function(){ return w.autogoto !== false; },
     set: function(v){ w.autogoto = !(v === false || v === 0 || v === '' || v == null); save(); }
   });
+  Object.defineProperty(ringBase, 'draw_mode', {
+    get: function(){ return w.drawMode === 'proportional' ? 'proportional' : 'uniform'; },
+    set: function(v){ w.drawMode = String(v) === 'proportional' ? 'proportional' : 'uniform'; ringRefresh(w); }
+  });
   Object.defineProperty(ringBase, 'items', { get: function(){ return w.items.map(function(i){ return i.text; }); } });
   Object.defineProperty(ringBase, 'result', { get: function(){ return w.lastResult || null; } });
   ringBase.reset = function(){
@@ -571,6 +612,101 @@ function getScriptRing(w, ctx, targetEnv){
   scriptRingCache[w.id] = ring;
   if (envRef) envRef[scriptRingVarName(w.title)] = ring;
   return ring;
+}
+
+function scriptAddRing(spec){
+  if (!spec || typeof spec !== 'object') throw new Error('add_ring 需要一个字典：title 和 selection');
+  const title = String(spec.title || spec.name || '').trim();
+  if (!title) throw new Error('add_ring 缺少 title');
+  const selection = spec.selection || spec.options || {};
+  const items = [];
+  const rules = [];
+  if (Array.isArray(selection)){
+    selection.forEach(function(text){
+      const t = String(text && text.text != null ? text.text : text);
+      items.push({ text:t, weight: Math.max(0, Number(text && text.Heavy != null ? text.Heavy : 100) || 0), group:1 });
+    });
+  } else {
+    Object.keys(selection).forEach(function(text){
+      const val = selection[text];
+      let weight = 100, autogo = null;
+      if (val && typeof val === 'object' && !Array.isArray(val)){
+        const wv = val.Heavy != null ? val.Heavy : (val.heavy != null ? val.heavy : val.weight);
+        if (wv != null) weight = wv;
+        autogo = val.autogo != null ? val.autogo : val.auto_goto;
+      } else if (typeof val === 'number'){
+        weight = val;
+      }
+      items.push({ text:String(text), weight: Math.max(0, Number(weight) || 0), group:1 });
+      if (autogo && typeof autogo === 'object'){
+        const target = String(autogo.ring_name != null ? autogo.ring_name : (autogo.target || '')).trim();
+        if (target){
+          rules.push({
+            itemText: String(text),
+            targetId: '',
+            targetTitle: target,
+            delay: autogo.wait_time != null ? String(autogo.wait_time) : '',
+            autoSpin: !!autogo.auto_spin,
+            enabled: true
+          });
+        }
+      }
+    });
+  }
+  if (!items.length) throw new Error('add_ring 的 selection 不能为空');
+  let w = db.wheels.find(function(x){ return x.title === title; });
+  if (w){
+    w.items = items;
+    w.rules = rules;
+    w.drawn = []; w.disabled = []; w.counts = {};
+    w.autogoto = spec.autogoto !== false;
+    w.drawMode = spec.draw_mode === 'proportional' || spec.drawMode === 'proportional' ? 'proportional' : 'uniform';
+    w.updatedAt = Date.now();
+  } else {
+    w = newWheel(title, items, spec.category || '未分类');
+    w.rules = rules;
+    w.autogoto = spec.autogoto !== false;
+    w.drawMode = spec.draw_mode === 'proportional' || spec.drawMode === 'proportional' ? 'proportional' : 'uniform';
+    db.wheels.push(w);
+  }
+  save();
+  if (typeof invalidateWheelCache === 'function') invalidateWheelCache();
+  return w.title;
+}
+
+async function scriptBackgroundSpin(ctx){
+  const w = ctx.wheel;
+  if (!w) throw new Error('先 goto 一个转盘，再调用 run()');
+  if (!w.items || !w.items.length) throw new Error('转盘没有选项');
+  if (w.avoid && typeof resetExhaustedGroups === 'function') resetExhaustedGroups(w);
+  const pool = [];
+  for (let i = 0; i < w.items.length; i++){
+    if (w.disabled && w.disabled.indexOf(i) >= 0) continue;
+    if (w.avoid && w.drawn && w.drawn.indexOf(i) >= 0) continue;
+    pool.push(i);
+  }
+  if (!pool.length) return null;
+  const idx = weightedPick(w, pool);
+  const item = w.items[idx];
+  if (w.avoid && itemGroup(item) > 0 && w.drawn.indexOf(idx) < 0) w.drawn.push(idx);
+  w.counts = w.counts || {};
+  w.counts[String(idx)] = (w.counts[String(idx)] || 0) + 1;
+  w.lastResult = item.text;
+  db.history = db.history || [];
+  db.history.unshift({ wheelId: w.id, wheelTitle: w.title, text: item.text, at: Date.now() });
+  if (db.history.length > 3000) db.history.length = 3000;
+  w.updatedAt = Date.now();
+  save();
+  const rule = autoGotoAllowed(w) ? findJumpRule(w, item) : null;
+  const target = rule ? ruleTarget(rule) : null;
+  if (target){
+    ctx.wheel = target;
+    if (ctx.env) ctx.env.ring = getScriptRing(target, ctx);
+    window.__scriptAutoGotoTarget = target.title;
+  } else {
+    window.__scriptAutoGotoTarget = '';
+  }
+  return { text: item.text, index: idx };
 }
 
 function makeScriptEnv(ctx){
@@ -685,30 +821,44 @@ function makeScriptEnv(ctx){
     const parts = Array.prototype.slice.call(arguments).map(scriptStr);
     const msg = parts.join(' ');
     ctx.logs.push(msg);
-    if (msg) danmakuPush(msg);
+    if (msg && !ctx.background) danmakuPush(msg);
   };
 
-  env.show = function(text,x,y){ return scriptShow(String(text == null ? '' : text), Number(x)||20, Number(y)||20, env); };
+  env.show = function(text,x,y){
+    if (ctx.background) return { change_str:function(){}, invisible:function(){}, visible:function(){}, delete:function(){}, remove:function(){} };
+    return scriptShow(String(text == null ? '' : text), Number(x)||20, Number(y)||20, env);
+  };
   env.get_location = function(){ return appGetLocation(); };
   env.help = function(){ return scriptHelpAsync(); };
-  env.input = function(prompt){ return scriptInput(prompt == null ? '' : String(prompt)); };
+  env.input = function(prompt){ if (ctx.background) throw new Error('后台模式不支持 input'); return scriptInput(prompt == null ? '' : String(prompt)); };
   env.goto = async function(name){
     const target = db.wheels.find(function(x){ return x.title === String(name); });
     if (!target) throw new Error('找不到转盘：' + name);
-    closeScriptResultPopup();
-    go('wheel', target.id);
-    await scriptDelay(260);
+    if (!ctx.background){
+      closeScriptResultPopup();
+      go('wheel', target.id);
+      await scriptDelay(260);
+    }
     window.__scriptAutoGotoTarget = '';
     ctx.wheel = target;
     ctx.gotoDone = true;
     if (ctx.env) ctx.env.ring = getScriptRing(target, ctx);
-    if (typeof prefetchNextSpin === 'function') prefetchNextSpin(target);
+    if (!ctx.background && typeof prefetchNextSpin === 'function') prefetchNextSpin(target);
     return target.title;
   };
   env.run = async function(){
     if (!ctx.gotoDone || !ctx.wheel) throw new Error('先 goto 一个转盘，再调用 run()');
-    const res = await scriptSpinWait(ctx);
+    const res = ctx.background ? await scriptBackgroundSpin(ctx) : await scriptSpinWait(ctx);
     return res ? res.text : null;
+  };
+  env.add_ring = function(spec){ return scriptAddRing(spec); };
+  env.ai_add_ring = async function(str, str2){
+    if (typeof aiGenerateRingSpec !== 'function') throw new Error('AI 添加转盘不可用');
+    const hasTitle = str2 !== undefined && str2 !== null && String(str2).trim() !== '';
+    const title = hasTitle ? String(str) : '';
+    const prompt = hasTitle ? String(str2) : String(str);
+    const spec = await aiGenerateRingSpec(prompt, title);
+    return scriptAddRing(spec);
   };
 
   env.wait_until_read_finish = async function(){
@@ -718,6 +868,7 @@ function makeScriptEnv(ctx){
   env.wait_urf = env.wait_until_read_finish;
 
   env.wait_until_autogo_finish = async function(){
+    if (ctx.background) return window.__scriptAutoGotoTarget || (ctx.wheel ? ctx.wheel.title : '');
     return await waitUntilAutoGotoFinish();
   };
   env.wait_uaf = env.wait_until_autogo_finish;
@@ -1174,7 +1325,8 @@ const HELP_PAGES = {
     '<p><code>ring.autogoto = True/False</code> 本转盘自动跳转；<code>_autogoto = True/False</code> 全局自动跳转。</p>' +
     '<p><code>_reset = 3.0</code> 避重抽完后自动复原的秒数（0 = 不自动）。设置页也可调。</p>' +
     '<p class="tiny muted">脚本内所有修改（转盘、设置、记录、脚本变量）只对本次运行有效，结束后全部恢复。</p>' +
-    '<p><code>goto("转盘名称")</code> 跳转；<code>run()</code> 抽一次并返回结果。</p>' +
+    '<p><code>goto("转盘名称")</code> 跳转；<code>run()</code> 抽一次并返回结果。<code>add_ring({"title":"标题","selection":{"选项1":{"Heavy":权重,"autogo":{"ring_name":"目标","wait_time":2}},"选项2":{"Heavy":100}}})</code> 添加转盘。</p>' +
+    '<p><code>ai_add_ring(提示词)</code> 让 AI 创建转盘；<code>ai_add_ring(标题, 提示词)</code> 指定标题。转盘可用 <code>draw_mode</code> 设 proportional / uniform。</p>' +
     '<p><code>wait_until_read_finish()</code> / <code>wait_urf()</code> 等朗读结束；<code>wait_until_autogo_finish()</code> / <code>wait_uaf()</code> 等自动跳转完成并返回目标转盘名。</p>' +
     '<p><code>show(text, x, y)</code> 显示文字，<code>{变量}</code>、<code>{ring.result}</code> 自动更新；返回句柄可 <code>change_str / invisible / visible / delete</code>。</p>' +
     '<p>标签：<code>&lt;RET 填充 边框宽 边框色 圆角&gt;文字&lt;/RET&gt;</code>；<code>&lt;CIR 填充 边框宽 边框色&gt;文字&lt;/CIR&gt;</code>（前三个同 RET，圆角半宽）；<code>&lt;color rgba&gt;文字&lt;/color&gt;</code>。</p>' +
@@ -1249,7 +1401,7 @@ function showScriptHelp(){
 
 const SCRIPT_EXAMPLE = 'goto("今天吃什么")\n\n# 抽一次，把结果显示在转盘上\nresult = run()\nshow("<CIR><color rgba(30,30,30,1)>结果：{result}</color></CIR>", 24, 120)\n';
 
-const BUILTIN_NAMES = new Set(['ring','goto','run','show','get_location','help','input','wait_until_read_finish','wait_urf','wait_until_autogo_finish','wait_uaf','list','sum','round','sorted','enumerate','zip','Exception','ValueError','TypeError','IndexError','True','False','None','len','str','int','float','abs','min','max','range','random','randint','print']);
+const BUILTIN_NAMES = new Set(['ring','goto','run','show','get_location','help','input','wait_until_read_finish','wait_urf','wait_until_autogo_finish','wait_uaf','add_ring','ai_add_ring','list','sum','round','sorted','enumerate','zip','Exception','ValueError','TypeError','IndexError','True','False','None','len','str','int','float','abs','min','max','range','random','randint','print']);
 /* ---------- 运行状态 ---------- */
 function scriptStatus(show){
   let el = $('#scriptStatus');
