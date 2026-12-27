@@ -159,7 +159,7 @@ async function aiScriptHarness(wish, onStatus){
   let lastError = '';
   let lastTrace = '';
   let lastResult = null;
-  const rounds = 4;
+  const rounds = 3;
   for (let round = 1; round <= rounds; round++){
     if (typeof onStatus === 'function') onStatus('第 ' + round + ' 轮：请求 AI 生成脚本…');
     const prompt = aiScriptBuildPrompt(wish, original, previous, lastError, lastTrace);
