@@ -116,6 +116,9 @@ public class MainActivity extends Activity {
     private String pendingLocationCb;
     private String pendingTtsReplacePath;
     private boolean rleDecodePick = false;
+    private boolean webReady = false;
+    private android.net.Uri pendingOpenUri = null;
+    private String pendingOpenName = null;
     private byte[] pendingRleData;
     private String pendingRleName;
     private String pendingRleMime;
@@ -423,6 +426,7 @@ public class MainActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         web.setLongClickable(false);
         web.addJavascriptInterface(new Bridge(), "Android");
+        setContentView(web);
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -430,8 +434,20 @@ public class MainActivity extends Activity {
                 if (r != null) return r;
                 return super.shouldInterceptRequest(view, request);
             }
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                webReady = true;
+                if (pendingOpenUri != null) {
+                    Uri u = pendingOpenUri;
+                    String n = pendingOpenName;
+                    pendingOpenUri = null;
+                    pendingOpenName = null;
+                    openImportUri(u, n);
+                }
+            }
         });
-        setContentView(web);
+        handleOpenIntent(getIntent());
         web.loadUrl("file:///android_asset/index.html");
 
         initTts();
@@ -2064,6 +2080,47 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void handleOpenIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (!Intent.ACTION_VIEW.equals(action) && !Intent.ACTION_SEND.equals(action)) return;
+        Uri uri = intent.getData();
+        if (uri == null && intent.hasExtra(Intent.EXTRA_STREAM)) {
+            Object extra = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (extra instanceof Uri) uri = (Uri) extra;
+        }
+        if (uri == null) return;
+        String name = displayName(uri);
+        if (webReady) openImportUri(uri, name);
+        else { pendingOpenUri = uri; pendingOpenName = name; }
+    }
+
+    private void openImportUri(final Uri uri, final String name) {
+        new Thread(() -> {
+            try {
+                byte[] bytes;
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new IOException("无法读取文件");
+                    bytes = readAll(in);
+                }
+                if (bytes.length > 64L * 1024 * 1024) throw new IOException("文件超过 64MB");
+                String json = PwhDecoder.decode(bytes);
+                final String safeName = name == null ? "导入文件" : name;
+                eval("window.__onImportFile&&window.__onImportFile(" + JSONObject.quote(safeName) + "," + JSONObject.quote(json) + ");");
+            } catch (Exception e) {
+                final String msg = shortText(friendlyMessage(e), 200);
+                eval("window.__onImportError&&window.__onImportError(" + JSONObject.quote(msg) + ");");
+            }
+        }).start();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleOpenIntent(intent);
+    }
+
     private String displayName(Uri uri) {
         try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
             if (c != null && c.moveToFirst()) {
@@ -2453,7 +2510,7 @@ public class MainActivity extends Activity {
         public boolean isChineseLocale() { return "zh".equals(Locale.getDefault().getLanguage()); }
 
         @JavascriptInterface
-        public String appVersion() { return "0.2.9.0"; }
+        public String appVersion() { return "0.2.9.1"; }
 
         @JavascriptInterface
         public String loadData() {
