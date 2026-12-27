@@ -11,7 +11,7 @@
 | 分支 | 项目 | 说明 |
 |---|---|---|
 | [DjiLrf](../../tree/DjiLrf) | **DJI LRF 转换器** | 把任意视频转换成大疆相机可播放的 `.LRF`，支持事件驱动设备检测、首帧预览、一键写回 |
-| [yigan](../../tree/yigan) | 一杆清台 | 台球游戏 · APK / HTML5 |
+| [yigan](https://github.com/Rainstone103/dshproject-yigan) | 一杆清台 | 台球游戏 · APK / HTML5 |
 | [Waterline](../../tree/Waterline) | 流水入杯 | 原生 Android 水流物理解谜，16 关 + 关卡编辑器 |
 | [magiscapes-saveeditor](../../tree/magiscapes-saveeditor) | MagiScapes 存档编辑器 | 存档修改工具（C# WinForms） |
 | [yunhai-ring](../../tree/yunhai-ring) | 云海指环 | Android 应用 |
