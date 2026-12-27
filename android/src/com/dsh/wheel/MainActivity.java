@@ -2511,7 +2511,7 @@ public class MainActivity extends Activity {
         public boolean isChineseLocale() { return "zh".equals(Locale.getDefault().getLanguage()); }
 
         @JavascriptInterface
-        public String appVersion() { return "0.2.9.3"; }
+        public String appVersion() { return "0.2.9.4"; }
 
         @JavascriptInterface
         public String loadData() {
