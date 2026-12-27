@@ -4,7 +4,9 @@
     android:minHeight="110dp"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/wheel_widget"
+    android:configure="com.dsh.wheel.WheelWidgetConfigureActivity"
     android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable"
     android:resizeMode="none"
     android:previewImage="@mipmap/ic_launcher"
     android:description="@string/widget_desc" />
