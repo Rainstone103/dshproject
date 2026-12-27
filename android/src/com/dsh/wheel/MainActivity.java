@@ -2511,7 +2511,7 @@ public class MainActivity extends Activity {
         public boolean isChineseLocale() { return "zh".equals(Locale.getDefault().getLanguage()); }
 
         @JavascriptInterface
-        public String appVersion() { return "0.2.9.2"; }
+        public String appVersion() { return "0.2.9.3"; }
 
         @JavascriptInterface
         public String loadData() {
@@ -2550,8 +2550,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public boolean pinWheelWidget() {
+        public boolean pinWheelWidget(String wheelId) {
             try {
+                if (wheelId != null && !wheelId.trim().isEmpty()) {
+                    getSharedPreferences("wheel_widget", MODE_PRIVATE).edit().putString("default_wheel_id", wheelId.trim()).apply();
+                }
                 if (Build.VERSION.SDK_INT < 26) { toast("当前系统不支持一键添加桌面小组件"); return false; }
                 AppWidgetManager mgr = AppWidgetManager.getInstance(MainActivity.this);
                 if (!mgr.isRequestPinAppWidgetSupported()) { toast("请到桌面小组件列表手动添加云海转盘 2×2"); return false; }
