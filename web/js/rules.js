@@ -6,7 +6,7 @@ function renderRules(){
   if (!w) { NAV.page = 'home'; renderHome(); return; }
   const rules = w.rules || [];
   const cards = rules.map(function(r, i){
-    const target = getWheel(r.targetId);
+    const target = typeof ruleTarget === 'function' ? ruleTarget(r) : getWheel(r.targetId);
     const delayText = autoJumpDelayLabel(r.delay);
     return '<div class="rule-card" data-i="' + i + '">' +
       '<div class="rule-top">' +
@@ -88,7 +88,7 @@ function openRuleEditor(index, preset){
       enabled: true
     };
   }
-  let target = getWheel(rule.targetId) || w;
+  let target = (typeof ruleTarget === 'function' ? ruleTarget(rule) : getWheel(rule.targetId)) || w;
   rule.targetId = target.id;
 
   const ov = openSheet(
