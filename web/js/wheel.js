@@ -151,15 +151,47 @@ function drawWheel(){
   ctx.strokeStyle = 'rgba(0,0,0,.05)'; ctx.lineWidth = 1; ctx.stroke();
 }
 
+function wheelSegments(w){
+  const items = (w && w.items) || [];
+  const n = items.length;
+  if (!n) return [];
+  let total = 0;
+  if (w.drawMode === 'proportional'){
+    items.forEach(function(it){ total += Math.max(0, Number(it.weight) || 0); });
+  }
+  const proportional = w.drawMode === 'proportional' && total > 0;
+  const segs = [];
+  let cum = 0;
+  for (let i = 0; i < n; i++){
+    const ratio = proportional ? Math.max(0, Number(items[i].weight) || 0) / total : 1 / n;
+    const a0 = -Math.PI / 2 + cum * Math.PI * 2;
+    cum += ratio;
+    const a1 = -Math.PI / 2 + cum * Math.PI * 2;
+    segs.push({ start: a0, end: a1, mid: (a0 + a1) / 2 });
+  }
+  return segs;
+}
+
+function ruleTarget(rule){
+  if (!rule) return null;
+  let t = rule.targetId ? getWheel(rule.targetId) : null;
+  if (t) return t;
+  if (rule.targetTitle){
+    return db.wheels.find(function(w){ return w.title === rule.targetTitle; }) || null;
+  }
+  return null;
+}
+
 function paintWheel(ctx, size, w){
   const R = size / 2 - 3, cx = size / 2, cy = size / 2;
   const items = w.items;
-  const n = items.length, seg = Math.PI * 2 / n;
+  const n = items.length, segs = wheelSegments(w);
 
   ctx.save();
   ctx.translate(cx, cy);
   for (let i = 0; i < n; i++){
-    const a0 = -Math.PI / 2 + i * seg, a1 = a0 + seg;
+    const a0 = segs[i].start, a1 = segs[i].end;
+    if (a1 - a0 < 0.0001) continue;
     const drawn = w.avoid && w.drawn.indexOf(i) >= 0;
     const off = drawn || (w.disabled || []).indexOf(i) >= 0;
     ctx.beginPath();
@@ -175,9 +207,11 @@ function paintWheel(ctx, size, w){
     }
   }
 
-  const fs = Math.max(9, Math.min(21, seg * R * 0.60));
   for (let i = 0; i < n && n <= 90; i++){
-    const mid = -Math.PI / 2 + (i + 0.5) * seg;
+    const segAngle = segs[i].end - segs[i].start;
+    if (segAngle < 0.02) continue;
+    const fs = Math.max(9, Math.min(21, segAngle * R * 0.60));
+    const mid = segs[i].mid;
     const drawn = w.avoid && w.drawn.indexOf(i) >= 0;
     const off = drawn || (w.disabled || []).indexOf(i) >= 0;
     ctx.save();
@@ -358,9 +392,12 @@ function spinWheel(){
     prepareSpeech(w, items[pick]);
   }
 
-  const n = items.length, seg = 360 / n;
-  const jitter = (Math.random() - 0.5) * seg * 0.5;
-  const desired = ((360 - ((pick + 0.5) * seg + jitter)) % 360 + 360) % 360;
+  const segs = wheelSegments(w);
+  const picked = segs[pick] || segs[0];
+  const segDeg = (picked.end - picked.start) * 180 / Math.PI;
+  const jitter = (Math.random() - 0.5) * Math.max(0.01, segDeg * 0.5);
+  const midDeg = (((picked.start + picked.end) / 2) * 180 / Math.PI + 90 + 360) % 360;
+  const desired = ((360 - (midDeg + jitter)) % 360 + 360) % 360;
   const start = wheelCtl.rotation;
   const delta = ((desired - start) % 360 + 360) % 360;
   const explicitSpin = (w.spinSeconds != null && isFinite(Number(w.spinSeconds)) && Number(w.spinSeconds) > 0) ? Number(w.spinSeconds) : null;
@@ -526,7 +563,7 @@ function startScriptJump(rule, target){
     if (parsed.read) await waitUntilReadFinish();
     const delay = Math.max(0, Math.min(60000, parsed.seconds * 1000));
     await new Promise(function(resolve){ setTimeout(resolve, delay); });
-    const t = getWheel(rule.targetId);
+    const t = ruleTarget(rule);
     if (!t) return '';
     window.__autoJumpArriving = true;
     go('wheel', t.id);
@@ -624,7 +661,7 @@ function speechPlanFor(w, item){
   let pSeconds = 0;
   if (!window.__scriptNeedFullRead){
     const rule = autoGotoAllowed(w) ? findJumpRule(w, item) : null;
-    const target = rule ? getWheel(rule.targetId) : null;
+    const target = rule ? ruleTarget(rule) : null;
     if (rule && target){
       const p = parseAutoJumpDelay(rule.delay);
       if (p.ok && !p.read){
@@ -746,7 +783,7 @@ function speakPrepared(w, item){
 function showResult(w, idx, item){
   const script = !!window.__scriptRunning;
   const rule = autoGotoAllowed(w) ? findJumpRule(w, item) : null;
-  const target = rule ? getWheel(rule.targetId) : null;
+  const target = rule ? ruleTarget(rule) : null;
   if (script){
     window.__scriptResultPromise = showScriptResult(w, item);
     if (rule && target) startScriptJump(rule, target);
@@ -788,7 +825,7 @@ function startJump(rule, target){
   jumpCtl = ctl;
   const finish = function(){
     if (jumpCtl !== ctl) return;
-    const t = getWheel(rule.targetId);
+    const t = ruleTarget(rule);
     cancelJump();
     if (!t){ toast('目标转盘已删除'); return; }
     closeOverlay(true);
