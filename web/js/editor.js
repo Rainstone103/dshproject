@@ -7,7 +7,7 @@ function editIsDirty(){
   if (!editDraft) return false;
   const cur = JSON.stringify({
     title: editDraft.title, category: editDraft.category,
-    avoid: !!editDraft.avoid, items: editDraft.items
+    avoid: !!editDraft.avoid, drawMode: editDraft.drawMode || 'uniform', items: editDraft.items
   });
   return cur !== editBaseJson;
 }
@@ -15,7 +15,7 @@ function editIsDirty(){
 function editSnapshot(){
   return JSON.stringify({
     title: editDraft.title, category: editDraft.category,
-    avoid: !!editDraft.avoid, items: editDraft.items
+    avoid: !!editDraft.avoid, drawMode: editDraft.drawMode || 'uniform', items: editDraft.items
   });
 }
 
@@ -52,6 +52,10 @@ function renderEditor(){
         '<div class="lr-main"><div class="lr-title">避重模式</div><div class="lr-sub">抽过的选项不再出现，直到重置</div></div>' +
         '<span class="switch' + (editDraft.avoid ? ' on' : '') + '" id="edAvoid"></span>' +
       '</div></div>' +
+      '<div class="field"><label>绘制方式</label><select id="edDraw">' +
+        '<option value="uniform"' + ((editDraft.drawMode || 'uniform') === 'uniform' ? ' selected' : '') + '>均匀绘制（每个选项角度相同）</option>' +
+        '<option value="proportional"' + (editDraft.drawMode === 'proportional' ? ' selected' : '') + '>等比绘制（角度按权重比例）</option>' +
+      '</select></div>' +
       '<div class="row" style="margin:18px 4px 8px"><div class="section-label" style="margin:0;flex:1">选项与权重</div>' +
         '<span class="tiny muted" id="edCount">' + editDraft.items.length + ' 项</span></div>' +
       '<div class="editor-items" id="edItems"></div>' +
@@ -98,6 +102,8 @@ function renderEditor(){
 
   const avoid = $('#edAvoid');
   avoid.onclick = function(){ editDraft.avoid = !editDraft.avoid; avoid.classList.toggle('on', editDraft.avoid); };
+  const edDraw = $('#edDraw');
+  if (edDraw) edDraw.addEventListener('change', function(){ editDraft.drawMode = edDraw.value === 'proportional' ? 'proportional' : 'uniform'; });
 
   const items = $('#edItems');
   items.addEventListener('input', function(e){
@@ -222,7 +228,9 @@ function saveEditor(){
     existing.category = category;
     existing.items = items;
     existing.avoid = !!editDraft.avoid;
+    existing.drawMode = editDraft.drawMode === 'proportional' ? 'proportional' : 'uniform';
     existing.updatedAt = Date.now();
+    if (typeof invalidateWheelCache === 'function') invalidateWheelCache();
     if (oldTexts !== newTexts){ existing.drawn = []; existing.disabled = []; existing.counts = {}; }
     save();
     editDraft = null;
@@ -230,6 +238,7 @@ function saveEditor(){
   } else {
     const w = newWheel(title, items, category);
     w.avoid = !!editDraft.avoid;
+    w.drawMode = editDraft.drawMode === 'proportional' ? 'proportional' : 'uniform';
     db.wheels.push(w);
     save();
     editDraft = null;
