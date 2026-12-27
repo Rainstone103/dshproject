@@ -10,7 +10,6 @@
 
 | 分支 | 项目 | 说明 |
 |---|---|---|
-| [DjiLrf](../../tree/DjiLrf) | **DJI LRF 转换器** | 把任意视频转换成大疆相机可播放的 `.LRF`，支持事件驱动设备检测、首帧预览、一键写回 |
 | [yigan](https://github.com/Rainstone103/dshproject-yigan) | 一杆清台 | 台球游戏 · APK / HTML5 / ExE / B站toy版本 |
 | [Waterline](../../tree/Waterline) | 流水入杯 | 原生 Android 水流物理解谜，16 关 + 关卡编辑器 |
 | [magiscapes-saveeditor](../../tree/magiscapes-saveeditor) | MagiScapes 存档编辑器 | 存档修改工具（C# WinForms） |
@@ -21,6 +20,8 @@
 | [English-Wordgame-rainstone103](../../tree/English-Wordgame-rainstone103) | 英语单词游戏 | 前端 + 后端 + API |
 | [Prohotpot-for-Android](../../tree/Prohotpot-for-Android) | **热点共享** | 仅 Shizuku 的热点共享/网关，支持网页验证、名单、限额和 VPN 共享 |
 
+> **DJI LRF 转换器** 已移到独立仓库：[Rainstone103/dshproject-DJI-lrf](https://github.com/Rainstone103/dshproject-DJI-lrf)
+
 ---
 
 ## 下载
@@ -29,8 +30,6 @@
 
 | Tag | 项目 | 资产 |
 |---|---|---|
-| [`v1.1.0`](../../releases/tag/v1.1.0) | DJI LRF 转换器 | `DjiLrf-v1.1.0-win-x64.zip`（143 MB） |
-| [`v1.0.0`](../../releases/tag/v1.0.0) | DJI LRF 转换器 | `DjiLrf-v1.0.0-win-x64.zip`（142 MB） |
 | [`Waterline-v1.0.49`](../../releases/tag/Waterline-v1.0.49) | 流水入杯 | `Waterline-v1.0.49.apk`（4 MB） |
 | [`magiscapes-saveeditor-v1.1.1`](../../releases/tag/magiscapes-saveeditor-v1.1.1) | MagiScapes 存档编辑器 | `MagiScapesSaveEditor.exe`（63 MB）+ catalog |
 | [`yunhai-ring-v0.2.8.14`](../../releases/tag/yunhai-ring-v0.2.8.14) | 云海转盘 | `yunhai-wheel-v0.2.8.14.apk`（0.4 MB） |
@@ -43,9 +42,8 @@
 
 ### DJI LRF 转换器
 
-从 [`v1.1.0`](../../releases/tag/v1.1.0) 下载 zip，解压，双击 `DjiLrf.exe`。
-
-单文件内嵌 .NET 运行时，不需要装任何东西。详见 [该分支的 README](../../tree/DjiLrf#readme)。
+已移到独立仓库 [Rainstone103/dshproject-DJI-lrf](https://github.com/Rainstone103/dshproject-DJI-lrf)，
+在 [Releases](https://github.com/Rainstone103/dshproject-DJI-lrf/releases/latest) 下载 zip，解压，双击 `DjiLrf.exe`。
 
 ---
 
@@ -55,7 +53,6 @@
 
 ```
 dshproject (main)          ← 本文件，总入口
-├── DjiLrf                 ← src/ docs/ build.bat ...
 ├── yigan                  ← algo/ android/ web/ ...
 ├── Waterline              ← android/ tools/ ...
 ├── magiscapes-saveeditor  ← src/ ...
@@ -64,20 +61,20 @@ dshproject (main)          ← 本文件，总入口
 ├── renew-randomcheckname  ← ...
 ├── xiaoheiheminigames     ← ...
 ├── English-Wordgame-rainstone103
-└── gh-pages               ← Pages 站点
+└── Prohotpot-for-Android  ← ...
 ```
 
 克隆某个项目：
 
 ```bash
-git clone -b DjiLrf https://github.com/Yamgchenghu/dshproject.git
+git clone -b Waterline https://github.com/Rainstone103/dshproject.git
 ```
 
 ---
 
 ## Pages
 
-从 `gh-pages` 分支发布：[yamgchenghu.github.io/dshproject](https://yamgchenghu.github.io/dshproject/) —— DJI LRF 转换器官网。
+DJI LRF 转换器官网：[rainstone103.github.io/dshproject-DJI-lrf](https://rainstone103.github.io/dshproject-DJI-lrf/)
 
 ---
 
@@ -93,6 +90,12 @@ git clone -b DjiLrf https://github.com/Yamgchenghu/dshproject.git
 | `dshproject-English-Wordgame-rainstone103` | `English-Wordgame-rainstone103` | 提交 SHA 一致 |
 
 Release 资产已迁到本仓库，tag 加项目前缀避免冲突。
+
+以下项目已拆分为独立仓库：
+
+| 项目 | 独立仓库 |
+|---|---|
+| DJI LRF 转换器 | [Rainstone103/dshproject-DJI-lrf](https://github.com/Rainstone103/dshproject-DJI-lrf) |
 
 ---
 
